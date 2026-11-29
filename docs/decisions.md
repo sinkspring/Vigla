@@ -4,13 +4,14 @@
   - Country is the usual first point of optimisation of global marketing campaigns
   - Day: allows daily trends and cohorts by day N
   - Country is optional because a source may cover only some countries; sources without a country split load with `country: null`
-  - Cost: a few hundred campaign × country combinations a month become ≈ 10k daily rows, which fits in browser memory
+  - Accepted costs: a few hundred campaign × country combinations a month become ≈ 10k daily rows, which fits in browser memory
 - ADR-002 — Cohort fields: cumulative by day N (N = 0, 1, 3, 7, 14, 30)
   - A common set of windows for mobile game UA, covering the LTV curve over the first month
 - ADR-003 — Immature cohorts: immature cohort cells are `null`
   - Rule: a row is mature for n when `date + n ≤ asOf` of its upload
   - Example: for a row dated on `asOf`, only D0 is mature
   - Averaging immature cohorts with mature ones understates the metric, so the cell stays empty rather than showing a low value as if it were final
+  - Longer windows are currently out of scope and will be added in v2
 - ADR-004 — Campaign identity: `network:networkCampaignID`
   - Network is a campaign attribute and can be read from the ID
   - Names can change while a campaign runs; the network's ID does not
@@ -34,7 +35,7 @@
 - ADR-012 — Partial groups: a group cell is shown when at least 50% of its spend passes the maturity and field filters; 50% to under 100% is marked `*`, below 50% is blank
   - The 50% threshold: partly mature data can still show the performance trend on projects with a short conversion window
   - The 50% threshold is one named constant, `MIN_COVERAGE = 0.5` in `buildTable`
-  - Later it will become a setting in the UI, stored in the view: e.g. `minimumCoverage = 1` hides every cell with immature cohorts
+  - Later it will become a setting in the UI, stored in the view: e.g. `minimumCoverage = 1` hides every cell with immature cohorts and coverage percentage will be configurable to project or manager needs
 - ADR-013 — `groupBy` returns a plain object built with Object.groupBy
   - Group keys are strings (campaign id, country code, ISO date), so an object’s string keys are enough. The result has a null prototype, so keys such as "constructor" cannot collide with inherited properties
   - Object keys work directly with `Object.entries` and with JSON, which saved views will need
@@ -55,5 +56,5 @@
   - pnpm is also faster although it's not important at the current stage of the project
 - ADR-017 — Producing DOM from data: `document.createElement` + `textContent`
   - Campaign names come from uploaded files, so markup in them must stay text; `innerHTML` would run it
-  - Accepted cost: more code than a template string
+  - Accepted costs: more code than a template string
 - ADR-018 — Updating the DOM after a state change: `render` rebuilds the whole table on every change; filter controls stay outside the rebuilt area
