@@ -54,14 +54,23 @@ function hiddenText(text) {
  *
  * @param {{label: string, attributes: Object, cells: Object}} row - A row of `table.rows`, or `table.total`
  * @param {Array<{key: string, label: string}>} columns - `table.columns`
+ * @param {boolean} [linked] - The label links to the campaign screen; false for the total
  * @returns {HTMLTableRowElement}
  */
-function renderRow(row, columns) {
+function renderRow(row, columns, linked = false) {
   const tr = document.createElement("tr");
 
   const name = document.createElement("th");
   name.scope = "row";
-  name.textContent = row.label;
+  if (linked) {
+    const link = document.createElement("a");
+    link.href = `#/campaign/${encodeURIComponent(row.key)}`;
+    link.dataset.id = row.key;
+    link.textContent = row.label;
+    name.append(link);
+  } else {
+    name.textContent = row.label;
+  }
   // null in the total → empty cell
   const network = document.createElement("td");
   network.className = "network";
@@ -122,7 +131,9 @@ export function render(state, root) {
   if (table.rows.length === 0) {
     tbody.append(renderEmptyRow(NAME_COLUMNS.length + table.columns.length));
   } else {
-    tbody.append(...table.rows.map((row) => renderRow(row, table.columns)));
+    tbody.append(
+      ...table.rows.map((row) => renderRow(row, table.columns, true)),
+    );
 
     const tfoot = document.createElement("tfoot");
     tfoot.append(renderRow(table.total, table.columns));

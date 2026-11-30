@@ -128,6 +128,10 @@ tfoot td {
   border-top: 1px solid var(--ink-color-draft);
 }
 
+tbody th a {
+  color: inherit;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
