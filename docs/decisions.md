@@ -58,3 +58,8 @@
   - Campaign names come from uploaded files, so markup in them must stay text; `innerHTML` would run it
   - Accepted costs: more code than a template string
 - ADR-018 — Updating the DOM after a state change: `render` rebuilds the whole table on every change; filter controls stay outside the rebuilt area
+- ADR-019 — Navigation between the list and campaign details: hash routes (`#/campaign/<id>`)
+  - The project currently has no server, isn't indexed by search indexes and there is no need for link-previews
+  - The browser does the most work automatically: back, forward, reload, opening in a new tab
+  - Accepted costs: the server never receives the part after `#`
+  - Revisit when the app gets a server
