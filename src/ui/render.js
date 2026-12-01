@@ -1,6 +1,7 @@
 import { buildTable } from "../domain/table.js";
 import { formatMetric } from "../domain/format.js";
 import { tableOptions } from "../state/view.js";
+import { routeHref } from "../state/route.js";
 
 const NAME_COLUMNS = [
   { key: "label", label: "Campaigns" },
@@ -64,7 +65,7 @@ function renderRow(row, columns, linked = false) {
   name.scope = "row";
   if (linked) {
     const link = document.createElement("a");
-    link.href = `#/campaign/${encodeURIComponent(row.key)}`;
+    link.href = routeHref({ name: "campaign", id: row.key });
     link.dataset.id = row.key;
     link.textContent = row.label;
     name.append(link);
@@ -112,12 +113,34 @@ function renderEmptyRow(width) {
   return tr;
 }
 
+/** Campaign screen stub: only the campaign name as a heading.
+ *
+ * @param {Object} state - App state
+ * @param {HTMLElement} root - Container the screen goes into
+ */
+function renderCampaign(state, root) {
+  const { id } = state.screen;
+  const heading = document.createElement("h2");
+  heading.textContent = state.campaigns.find((c) => c.id === id)?.name ?? id;
+  root.replaceChildren(heading);
+}
+
+/** Not-found stub, for an address the app doesn't know.
+ *
+ * @param {HTMLElement} root - Container the screen goes into
+ */
+function renderNotFound(root) {
+  const heading = document.createElement("h2");
+  heading.textContent = "Page not found";
+  root.replaceChildren(heading);
+}
+
 /** Renders the campaign table into `root`
  *
  * @param {Object} state - App state: `rows`, `campaigns`, `asOf`, `view`
  * @param {HTMLElement} root - Container the table goes into
  */
-export function render(state, root) {
+function renderList(state, root) {
   const table = buildTable(state.rows, tableOptions(state));
 
   const thead = document.createElement("thead");
@@ -140,4 +163,15 @@ export function render(state, root) {
     element.append(tfoot);
   }
   root.replaceChildren(element);
+}
+
+/** Renders the screen of `state.screen` into `root`
+ *
+ * @param {Object} state - App state: `rows`, `campaigns`, `asOf`, `view`, `screen`
+ * @param {HTMLElement} root - Container the screen goes into
+ */
+export function render(state, root) {
+  if (state.screen.name === "campaign") renderCampaign(state, root);
+  else if (state.screen.name === "notFound") renderNotFound(root);
+  else renderList(state, root);
 }

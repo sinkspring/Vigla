@@ -3,12 +3,14 @@ import { fixture, campaigns, asOf } from "./data/fixture.extended.js";
 import { networkOf } from "./domain/metrics.js";
 import { defaultView, nextSort } from "./state/view.js";
 import { render } from "./ui/render.js";
+import { parseRoute } from "./state/route.js";
 
 const state = {
   rows: fixture,
   campaigns,
   asOf,
   view: structuredClone(defaultView),
+  screen: parseRoute(location.hash),
 };
 
 state.view.filters.to = asOf;
@@ -48,6 +50,11 @@ toInput.addEventListener("change", (event) => {
 
 searchInput.addEventListener("input", (event) => {
   state.view.search = event.target.value;
+  render(state, table);
+});
+
+window.addEventListener("hashchange", () => {
+  state.screen = parseRoute(location.hash);
   render(state, table);
 });
 
