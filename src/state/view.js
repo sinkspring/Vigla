@@ -21,7 +21,7 @@ const defaultView = {
 
 const TEXT_COLUMNS = ["label", "network"];
 
-/** Turns state into `buildTable` options; the only place the view meets `buildTable`.
+/** Turns state into `buildTable` options for the campaign list.
  *
  * The name search becomes a `campaignIds` filter, so the total covers only the found campaigns.
  *
@@ -48,10 +48,40 @@ function tableOptions(state) {
   };
 }
 
+/** Turns state into `buildTable` options for one campaign's daily table.
+ *
+ * Every day of the campaign is shown, so of the view's filters only countries apply.
+ *
+ * @param {Object} state - App state
+ * @param {string} id - Campaign id, e.g. `"applovin:5f8a66qb"`
+ * @returns {Object} Options for `buildTable`
+ */
+function campaignTableOptions(state, id) {
+  return {
+    keyFunc: (r) => r.date,
+    asOf: state.asOf,
+    columns: state.view.columns,
+    filters: { countries: state.view.filters.countries, campaignIds: [id] },
+    sort: { column: "label", direction: "desc" },
+  };
+}
+
+/** Name shown on a campaign's screen: its name, or its id when only the data rows know it, as in the list.
+ *
+ * @param {Object} state - App state: `rows`, `campaigns`
+ * @param {string} id - Campaign id
+ * @returns {string | undefined} undefined when neither the campaigns nor the rows know the id
+ */
+function campaignLabel(state, id) {
+  const name = state.campaigns.find((c) => c.id === id)?.name;
+  if (name !== undefined) return name;
+  return state.rows.some((r) => r.campaignId === id) ? id : undefined;
+}
+
 /** Sort after a click on a column header: the same column flips direction, another one starts with its first direction.
  *
  * @param {{column: string, direction: "asc" | "desc"}} sort - Current `view.sort`
- * @param {string} column - Clicked column key, e.g. "cpi", "roasD7" or "label"
+ * @param {string} column - Clicked column key
  * @returns {{column: string, direction: "asc" | "desc"}}
  */
 function nextSort(sort, column) {
@@ -61,4 +91,10 @@ function nextSort(sort, column) {
   return { column, direction: TEXT_COLUMNS.includes(column) ? "asc" : "desc" };
 }
 
-export { defaultView, tableOptions, nextSort };
+export {
+  defaultView,
+  tableOptions,
+  campaignTableOptions,
+  campaignLabel,
+  nextSort,
+};

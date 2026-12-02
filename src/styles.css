@@ -83,6 +83,10 @@ thead button {
   cursor: pointer;
 }
 
+thead th:not(:has(button)) {
+  padding: 0 6px;
+}
+
 tbody tr,
 tfoot tr {
   text-align: center;
@@ -128,7 +132,7 @@ tfoot td {
   border-top: 1px solid var(--ink-color-draft);
 }
 
-tbody th a {
+#mainContainer a {
   color: inherit;
 }
 

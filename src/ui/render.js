@@ -1,29 +1,43 @@
 import { buildTable } from "../domain/table.js";
 import { formatMetric } from "../domain/format.js";
-import { tableOptions } from "../state/view.js";
+import { networkOf } from "../domain/metrics.js";
+import {
+  campaignLabel,
+  campaignTableOptions,
+  tableOptions,
+} from "../state/view.js";
 import { routeHref } from "../state/route.js";
 
-const NAME_COLUMNS = [
+const LIST_TEXT_COLUMNS = [
   { key: "label", label: "Campaigns" },
   { key: "network", label: "Network" },
 ];
 
-/** Header row: "Campaigns", "Network", then one sort button per column, in `columns` order.
+const DAY_TEXT_COLUMNS = [{ key: "label", label: "Date" }];
+
+/** Header row: the text columns, then the metric columns, in order.
+ * With `sort`, every header is a sort button; without it, headers are plain text.
  *
+ * @param {Array<{key: string, label: string}>} textColumns - e.g. `LIST_TEXT_COLUMNS`
  * @param {Array<{key: string, label: string}>} columns - `table.columns`
- * @param {{column: string, direction: "asc" | "desc"}} sort - `state.view.sort`
+ * @param {{column: string, direction: "asc" | "desc"} | null} sort - `state.view.sort`, or null for a table with a fixed order
  * @returns {HTMLTableRowElement}
  */
-function renderHeader(columns, sort) {
+function renderHeader(textColumns, columns, sort) {
   const tr = document.createElement("tr");
 
-  for (const column of [...NAME_COLUMNS, ...columns]) {
+  for (const column of [...textColumns, ...columns]) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    tr.append(th);
+    if (!sort) {
+      th.textContent = column.label;
+      continue;
+    }
+
     const button = document.createElement("button");
     button.dataset.key = column.key;
     button.textContent = column.label;
-
-    const th = document.createElement("th");
-    th.scope = "col";
     if (column.key === sort.column) {
       const ascending = sort.direction === "asc";
       th.setAttribute("aria-sort", ascending ? "ascending" : "descending");
@@ -34,7 +48,6 @@ function renderHeader(columns, sort) {
       button.append(arrow);
     }
     th.append(button);
-    tr.append(th);
   }
   return tr;
 }
@@ -51,14 +64,34 @@ function hiddenText(text) {
   return span;
 }
 
-/** One table row: the label as a row header, the network, then one cell per column, in `columns` order.
+/** Writes a cell's text and state into `element`, with words for screen readers where the eye reads "*", "—" or an empty cell.
  *
- * @param {{label: string, attributes: Object, cells: Object}} row - A row of `table.rows`, or `table.total`
+ * @param {HTMLElement} element - A `<td>`
+ * @param {{text: string, state: string, coverage: number | null}} cell - A cell of `buildTable`
+ */
+function fillCell(element, cell) {
+  element.dataset.state = cell.state;
+  element.textContent = cell.text;
+  if (cell.state === "partial") {
+    const note = `Based on ${formatMetric(cell.coverage, "pct1")} of spend`;
+    element.title = note;
+    element.append(hiddenText(` (${note})`));
+  }
+  if (cell.state === "blank") element.append(hiddenText("Not enough data"));
+  if (cell.state === "undefined") {
+    element.append(hiddenText(" (not defined: nothing to divide by)"));
+  }
+}
+
+/** One table row: the label as a row header, the other text columns, then one cell per column, in `columns` order.
+ *
+ * @param {{key: string, label: string, attributes: Object, cells: Object}} row - A row of `table.rows`, or `table.total`
+ * @param {Array<{key: string, label: string}>} textColumns - The first is the label; the others are attribute names
  * @param {Array<{key: string, label: string}>} columns - `table.columns`
  * @param {boolean} [linked] - The label links to the campaign screen; false for the total
  * @returns {HTMLTableRowElement}
  */
-function renderRow(row, columns, linked = false) {
+function renderRow(row, textColumns, columns, linked = false) {
   const tr = document.createElement("tr");
 
   const name = document.createElement("th");
@@ -72,26 +105,19 @@ function renderRow(row, columns, linked = false) {
   } else {
     name.textContent = row.label;
   }
+  tr.append(name);
+
   // null in the total → empty cell
-  const network = document.createElement("td");
-  network.className = "network";
-  network.textContent = row.attributes.network ?? "";
-  tr.append(name, network);
+  for (const { key } of textColumns.slice(1)) {
+    const td = document.createElement("td");
+    td.className = key;
+    td.textContent = row.attributes[key] ?? "";
+    tr.append(td);
+  }
 
   for (const column of columns) {
-    const cell = row.cells[column.key];
     const td = document.createElement("td");
-    td.dataset.state = cell.state;
-    td.textContent = cell.text;
-    if (cell.state === "partial") {
-      const note = `Based on ${formatMetric(cell.coverage, "pct1")} of spend`;
-      td.title = note;
-      td.append(hiddenText(` (${note})`));
-    }
-    if (cell.state === "blank") td.append(hiddenText("Not enough data"));
-    if (cell.state === "undefined") {
-      td.append(hiddenText(" (not defined: nothing to divide by)"));
-    }
+    fillCell(td, row.cells[column.key]);
     tr.append(td);
   }
   return tr;
@@ -100,12 +126,13 @@ function renderRow(row, columns, linked = false) {
 /** The row shown if filters are too strict / incorrect.
  *
  * @param {number} width - Number of table columns the message spans
+ * @param {string} text - e.g. "No campaigns match the filters"
  * @returns {HTMLTableRowElement}
  */
-function renderEmptyRow(width) {
+function renderEmptyRow(width, text) {
   const td = document.createElement("td");
   td.colSpan = width;
-  td.textContent = "No campaigns match the filters";
+  td.textContent = text;
   td.dataset.state = "empty";
 
   const tr = document.createElement("tr");
@@ -113,26 +140,121 @@ function renderEmptyRow(width) {
   return tr;
 }
 
-/** Campaign screen stub: only the campaign name as a heading.
+/** A `buildTable` result as a table element; when no rows are left, one message row replaces the rows and the total.
+ *
+ * @param {Object} table - `buildTable` result
+ * @param {Object} options
+ * @param {Array<{key: string, label: string}>} options.textColumns - See renderRow
+ * @param {{column: string, direction: "asc" | "desc"} | null} [options.sort] - See renderHeader
+ * @param {boolean} [options.linked] - Row labels link to the campaign screen
+ * @param {string} options.emptyText - Message when no rows are left
+ * @returns {HTMLTableElement}
+ */
+function renderTable(
+  table,
+  { textColumns, sort = null, linked = false, emptyText },
+) {
+  const thead = document.createElement("thead");
+  thead.append(renderHeader(textColumns, table.columns, sort));
+
+  const tbody = document.createElement("tbody");
+  const element = document.createElement("table");
+  element.append(thead, tbody);
+
+  // An empty total adds nothing to the message, so there is no footer
+  if (table.rows.length === 0) {
+    const width = textColumns.length + table.columns.length;
+    tbody.append(renderEmptyRow(width, emptyText));
+  } else {
+    tbody.append(
+      ...table.rows.map((row) =>
+        renderRow(row, textColumns, table.columns, linked),
+      ),
+    );
+
+    const tfoot = document.createElement("tfoot");
+    tfoot.append(renderRow(table.total, textColumns, table.columns));
+    element.append(tfoot);
+  }
+  return element;
+}
+
+/** A link back to the campaign list.
+ *
+ * @returns {HTMLAnchorElement}
+ */
+function backLink() {
+  const arrow = document.createElement("span");
+  arrow.setAttribute("aria-hidden", "true");
+  arrow.textContent = "← ";
+
+  const link = document.createElement("a");
+  link.href = routeHref({ name: "list" });
+  link.append(arrow, "All campaigns");
+  return link;
+}
+
+/** A screen heading that focus can move to after navigation.
+ *
+ * @param {string} text
+ * @returns {HTMLHeadingElement}
+ */
+function screenHeading(text) {
+  const heading = document.createElement("h2");
+  heading.tabIndex = -1;
+  heading.textContent = text;
+  return heading;
+}
+
+/** Campaign header: back link, name and network.
+ *
+ * @param {string} id - Campaign id
+ * @param {string} label - See campaignLabel
+ * @returns {HTMLElement}
+ */
+function renderCampaignHeader(id, label) {
+  const network = document.createElement("p");
+  network.textContent = `Network: ${networkOf(id)}`;
+
+  const header = document.createElement("header");
+  header.append(backLink(), screenHeading(label), network);
+  return header;
+}
+
+/** Campaign screen: header with network name, then one row per day; not found when nothing knows the id.
  *
  * @param {Object} state - App state
  * @param {HTMLElement} root - Container the screen goes into
  */
 function renderCampaign(state, root) {
   const { id } = state.screen;
-  const heading = document.createElement("h2");
-  heading.textContent = state.campaigns.find((c) => c.id === id)?.name ?? id;
-  root.replaceChildren(heading);
+  const label = campaignLabel(state, id);
+  if (label === undefined) {
+    renderNotFound(root);
+    return;
+  }
+
+  const table = buildTable(state.rows, campaignTableOptions(state, id));
+  document.title = `${label} · Vigla`;
+  root.replaceChildren(
+    renderCampaignHeader(id, label),
+    renderTable(table, {
+      textColumns: DAY_TEXT_COLUMNS,
+      emptyText: "No data for this campaign",
+    }),
+  );
 }
 
-/** Not-found stub, for an address the app doesn't know.
+/** Not-found screen, for an unknown address or campaign id.
  *
  * @param {HTMLElement} root - Container the screen goes into
  */
 function renderNotFound(root) {
-  const heading = document.createElement("h2");
-  heading.textContent = "Page not found";
-  root.replaceChildren(heading);
+  const text = document.createElement("p");
+  text.textContent = "There is no campaign at this address.";
+
+  document.title = "Not found · Vigla";
+  root.replaceChildren(screenHeading("Not found"), text, backLink());
 }
 
 /** Renders the campaign table into `root`
@@ -142,27 +264,15 @@ function renderNotFound(root) {
  */
 function renderList(state, root) {
   const table = buildTable(state.rows, tableOptions(state));
-
-  const thead = document.createElement("thead");
-  thead.append(renderHeader(table.columns, state.view.sort));
-
-  const tbody = document.createElement("tbody");
-  const element = document.createElement("table");
-  element.append(thead, tbody);
-
-  // An empty total adds nothing to the message, so there is no footer
-  if (table.rows.length === 0) {
-    tbody.append(renderEmptyRow(NAME_COLUMNS.length + table.columns.length));
-  } else {
-    tbody.append(
-      ...table.rows.map((row) => renderRow(row, table.columns, true)),
-    );
-
-    const tfoot = document.createElement("tfoot");
-    tfoot.append(renderRow(table.total, table.columns));
-    element.append(tfoot);
-  }
-  root.replaceChildren(element);
+  document.title = "Vigla - UA Dashboard";
+  root.replaceChildren(
+    renderTable(table, {
+      textColumns: LIST_TEXT_COLUMNS,
+      sort: state.view.sort,
+      linked: true,
+      emptyText: "No campaigns match the filters",
+    }),
+  );
 }
 
 /** Renders the screen of `state.screen` into `root`

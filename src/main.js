@@ -10,7 +10,7 @@ const state = {
   campaigns,
   asOf,
   view: structuredClone(defaultView),
-  screen: parseRoute(location.hash),
+  screen: null,
 };
 
 state.view.filters.to = asOf;
@@ -20,6 +20,7 @@ const networkSelect = document.querySelector("#networkFilter");
 const fromInput = document.querySelector("#fromDate");
 const toInput = document.querySelector("#toDate");
 const searchInput = document.querySelector("#nameSearch");
+const listControls = document.querySelectorAll('[data-screen="list"]');
 
 const networks = new Set(state.rows.map((r) => networkOf(r.campaignId)));
 networkSelect.append(...[...networks].sort().map((n) => new Option(n)));
@@ -53,9 +54,25 @@ searchInput.addEventListener("input", (event) => {
   render(state, table);
 });
 
-window.addEventListener("hashchange", () => {
+/** Reads the screen from the address, shows the controls that belong to it and renders it. */
+function navigate() {
   state.screen = parseRoute(location.hash);
+  for (const control of listControls) {
+    control.hidden = state.screen.name !== "list";
+  }
   render(state, table);
+}
+
+// Focus goes to the new heading, or back to the campaign's link
+window.addEventListener("hashchange", () => {
+  const previous = state.screen;
+  navigate();
+  if (state.screen.name === "list") {
+    const links = table.querySelectorAll("a[data-id]");
+    [...links].find((a) => a.dataset.id === previous.id)?.focus();
+  } else {
+    table.querySelector("h2").focus();
+  }
 });
 
 table.addEventListener("click", (event) => {
@@ -70,4 +87,4 @@ table.addEventListener("click", (event) => {
   [...buttons].find((b) => b.dataset.key === key)?.focus();
 });
 
-render(state, table);
+navigate();
