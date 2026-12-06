@@ -28,3 +28,10 @@ docs/private/
 
 # Vitest reports and artifacts
 .vitest/
+
+# Personal agent setup
+CLAUDE.local.md
+opencode.json
+.opencode/
+.claude/settings.local.json
+.claude/agents/
