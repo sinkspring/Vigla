@@ -71,6 +71,6 @@
 - ADR-022 — Annotation ids: `crypto.randomUUID()`
 - ADR-023 — Annotation storage: `{ version, items }` under `vigla:annotations`
   - Older versions are upgraded with field value that was `not set` if new fields are added
-  - If data is corrupted, the storage module returns `{ annotations, corrupted }` and the UI shows a mesasage
+  - If data is corrupted, the storage module returns `{ annotations, corrupted }` and the UI shows a message
   - Optional fields that fail validation are left out
   - The last corrupted data is saved under `vigla:annotations:corrupt` for debugging
