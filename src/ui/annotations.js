@@ -1,5 +1,17 @@
 import { Temporal } from "@js-temporal/polyfill";
 
+/** Every kind an annotation can have (docs/domain.md, section 5). */
+const KINDS = [
+  "bid",
+  "budget",
+  "creative",
+  "targeting",
+  "release",
+  "external",
+  "data",
+  "other",
+];
+
 /**
  * The annotations a campaign screen shows: its own and the global ones
  * (`campaignId: null`), newest first.
@@ -38,43 +50,305 @@ export function annotatedDates(annotations) {
 }
 
 /**
+ * A day as the dates are written here: `"2026-10-21"` becomes `"21.10.2026"`.
+ *
+ * @param {string | Temporal.PlainDate} date
+ * @returns {string}
+ */
+function formatDate(date) {
+  const { day, month, year } = Temporal.PlainDate.from(date);
+  return `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${year}`;
+}
+
+/**
  * One annotation line: its date, or the range when there is an `endDate`,
- * then the text. Text from data goes in through `textContent` (ADR-017).
+ * then the text and an Edit button. Text from data goes in through
+ * `textContent` (ADR-017).
  *
  * @param {Object} annotation
  * @returns {HTMLLIElement}
  */
-function renderAnnotation(annotation) {
-  const date = document.createElement("span");
-  date.className = "annotation-date";
-  date.textContent = annotation.endDate
-    ? `${annotation.date} – ${annotation.endDate}`
-    : annotation.date;
+function renderAnnotation({
+  id,
+  date,
+  endDate,
+  text,
+  createdAt,
+  showAddedDate,
+}) {
+  const dateLine = document.createElement("span");
+  dateLine.className = "annotation-date";
+  dateLine.textContent = endDate
+    ? `${formatDate(date)} – ${formatDate(endDate)}`
+    : formatDate(date);
 
-  const text = document.createElement("span");
-  text.textContent = annotation.text;
+  const body = document.createElement("span");
+  body.textContent = text;
+
+  const edit = document.createElement("button");
+  edit.type = "button";
+  edit.className = "annotation-edit";
+  edit.dataset.action = "edit";
+  edit.dataset.id = id;
+  edit.textContent = "Edit";
+
+  const content = document.createElement("span");
+  content.className = "annotation-content";
+  content.append(dateLine, ": ", body);
+  if (showAddedDate !== false) {
+    const added = document.createElement("em");
+    added.className = "annotation-added";
+    added.textContent = `added ${formatDate(
+      Temporal.Instant.from(createdAt).toZonedDateTimeISO("UTC").toPlainDate(),
+    )}`;
+    content.append(" ", added);
+  }
 
   const item = document.createElement("li");
-  item.append(date, ": ", text);
+  item.append(content, edit);
   return item;
 }
 
 /**
- * The notes section of a campaign screen: one line per annotation. Call it
- * only when there are annotations; a screen without notes has no section.
+ * Puts a message under `control` and links it with `aria-describedby`; an
+ * invalid control is also marked with `aria-invalid`. The kind lets a later
+ * pass replace the messages of one kind and leave the other alone.
+ *
+ * @param {HTMLElement} control - A form control inside the form
+ * @param {string} message
+ * @param {"error" | "warning"} kind
+ */
+function addMessage(control, message, kind) {
+  const note = document.createElement("p");
+  note.className = "annotation-message";
+  note.id = `${control.id}-message`;
+  note.dataset.kind = kind;
+  note.textContent = message;
+
+  if (kind === "error") control.setAttribute("aria-invalid", "true");
+  control.setAttribute("aria-describedby", note.id);
+  control.insertAdjacentElement("afterend", note);
+}
+
+/**
+ * Removes the messages of one kind and the links that point at them.
+ *
+ * @param {HTMLFormElement} form
+ * @param {"error" | "warning"} kind
+ */
+function clearMessages(form, kind) {
+  for (const note of form.querySelectorAll(`[data-kind="${kind}"]`)) {
+    const control = note.previousElementSibling;
+    if (control.getAttribute("aria-describedby") === note.id) {
+      control.removeAttribute("aria-describedby");
+    }
+    if (kind === "error") control.removeAttribute("aria-invalid");
+    note.remove();
+  }
+}
+
+/**
+ * An `<input>` named `name`, with a matching id for its label.
+ *
+ * @param {string} type
+ * @param {string} name
+ * @param {string} value
+ * @returns {HTMLInputElement}
+ */
+function fieldInput(type, name, value) {
+  const control = document.createElement("input");
+  control.type = type;
+  control.id = `annotation-${name}`;
+  control.name = name;
+  control.value = value;
+  return control;
+}
+
+/**
+ * One kind per option, with the current one selected.
+ *
+ * @param {string} value
+ * @returns {HTMLSelectElement}
+ */
+function kindSelect(value) {
+  const control = document.createElement("select");
+  control.id = "annotation-kind";
+  control.name = "kind";
+  control.append(
+    ...KINDS.map(
+      (kind) => new Option(kind[0].toUpperCase() + kind.slice(1), kind),
+    ),
+  );
+  control.value = value;
+  return control;
+}
+
+/**
+ * A label and its control.
+ *
+ * @param {string} labelText
+ * @param {HTMLElement} control
+ * @returns {HTMLDivElement}
+ */
+function field(labelText, control) {
+  const label = document.createElement("label");
+  label.htmlFor = control.id;
+  label.textContent = labelText;
+
+  const wrapper = document.createElement("div");
+  wrapper.className = "annotation-field";
+  if (control.type === "checkbox") {
+    wrapper.classList.add("annotation-checkbox");
+    wrapper.append(control, label);
+  } else {
+    wrapper.append(label, control);
+  }
+  return wrapper;
+}
+
+/**
+ * The form for one annotation: prefilled when editing, empty for a new one.
+ * `novalidate` leaves the checks to `validateAnnotation` (ADR-021); values are
+ * read on submit (ADR-020).
+ *
+ * @param {Object | null} annotation - The annotation being edited, or null
+ * @returns {HTMLFormElement}
+ */
+function annotationForm(annotation) {
+  const date = fieldInput(
+    "date",
+    "date",
+    annotation?.date ?? Temporal.Now.plainDateISO("UTC").toString(),
+  );
+  const endDate = fieldInput("date", "endDate", annotation?.endDate ?? "");
+  const kind = kindSelect(annotation?.kind ?? "other");
+
+  const text = document.createElement("textarea");
+  text.id = "annotation-text";
+  text.name = "text";
+  text.rows = 3;
+  text.value = annotation?.text ?? "";
+
+  const showAddedDate = document.createElement("input");
+  showAddedDate.type = "checkbox";
+  showAddedDate.id = "annotation-showAddedDate";
+  showAddedDate.name = "showAddedDate";
+  showAddedDate.checked = annotation?.showAddedDate !== false;
+
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.textContent = "Save";
+
+  const actions = document.createElement("div");
+  actions.className = "annotation-actions";
+  actions.append(save);
+
+  for (const [action, label] of [
+    ["cancel", "Cancel"],
+    ["delete", "Delete"],
+  ]) {
+    if (action === "delete" && !annotation) continue;
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.action = action;
+    button.textContent = label;
+    actions.append(button);
+  }
+
+  const form = document.createElement("form");
+  form.className = "annotation-form";
+  form.noValidate = true;
+  form.append(
+    field("Date", date),
+    field("End date", endDate),
+    field("Kind", kind),
+    field("Note", text),
+    field("Add note date", showAddedDate),
+    actions,
+  );
+  return form;
+}
+
+/**
+ * Shows one message under every field in `errors`, marks those fields invalid
+ * and moves focus to the first of them (ADR-021). The messages go into the live
+ * form: a blocked save changes no state, so nothing is re-rendered.
+ *
+ * @param {HTMLFormElement} form
+ * @param {Object<string, string>} errors - `errors` from `validateAnnotation`
+ */
+export function showErrors(form, errors) {
+  clearMessages(form, "error");
+  for (const [name, message] of Object.entries(errors)) {
+    addMessage(form.elements[name], message, "error");
+  }
+
+  [...form.elements].find((control) => errors[control.name])?.focus();
+}
+
+/**
+ * Shows a warning under every optional field that saving would reset to its
+ * default, and removes the ones that no longer apply. Warnings never mark a
+ * field invalid and never block saving (ADR-021); a saved annotation drops them
+ * with the form.
+ *
+ * @param {HTMLFormElement} form
+ * @param {Object<string, string>} warnings - `warnings` from `validateAnnotation`
+ */
+export function showWarnings(form, warnings) {
+  clearMessages(form, "warning");
+  for (const [name, message] of Object.entries(warnings)) {
+    addMessage(
+      form.elements[name],
+      `${message} — it will be reset to the default`,
+      "warning",
+    );
+  }
+}
+
+/**
+ * The notes section of a campaign screen: the list (or a line when it is empty),
+ * "Add note", and the form once it is open. It is rebuilt with the screen on
+ * every render (ADR-018), so the app listens on a parent element instead of the
+ * form.
  *
  * @param {Object[]} annotations - See {@link annotationsFor}
+ * @param {Object} [state] - The form's state
+ * @param {string | null} [state.editingId] - Id of the annotation being edited
+ * @param {boolean} [state.open] - The form is shown
  * @returns {HTMLElement}
  */
-export function renderAnnotations(annotations) {
+export function renderAnnotations(
+  annotations,
+  { editingId = null, open = false } = {},
+) {
   const heading = document.createElement("h3");
   heading.textContent = "Notes";
 
-  const list = document.createElement("ul");
-  list.append(...annotations.map(renderAnnotation));
+  const list = document.createElement(annotations.length > 0 ? "ul" : "p");
+  if (annotations.length > 0) list.append(...annotations.map(renderAnnotation));
+  else list.textContent = "No notes yet";
+
+  const header = document.createElement("div");
+  header.className = "annotations-header";
+  header.append(heading);
 
   const section = document.createElement("section");
   section.className = "annotations";
-  section.append(heading, list);
+  section.append(header);
+
+  if (open) {
+    const edited = annotations.find((a) => a.id === editingId) ?? null;
+    section.append(list, annotationForm(edited));
+  } else {
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "annotation-add";
+    add.dataset.action = "create";
+    add.textContent = "Add note";
+    header.append(add);
+    section.append(list);
+  }
   return section;
 }

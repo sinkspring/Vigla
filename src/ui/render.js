@@ -258,8 +258,11 @@ function renderCampaign(state, root) {
       marks: annotatedDates(annotations),
       emptyText: "No data for this campaign",
     }),
+    renderAnnotations(annotations, {
+      editingId: state.editingId,
+      open: state.formOpen,
+    }),
   );
-  if (annotations.length > 0) root.append(renderAnnotations(annotations));
 }
 
 /** Not-found screen, for an unknown address or campaign id.

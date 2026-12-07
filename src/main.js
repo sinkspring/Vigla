@@ -1,9 +1,12 @@
 import "./styles.css";
+import { Temporal } from "@js-temporal/polyfill";
 import { fixture, campaigns, asOf } from "./data/fixture.extended.js";
 import { networkOf } from "./domain/metrics.js";
 import { defaultView, nextSort } from "./state/view.js";
 import { render } from "./ui/render.js";
 import { parseRoute } from "./state/route.js";
+import { validateAnnotation, withDefaults } from "./domain/annotation.js";
+import { showErrors, showWarnings } from "./ui/annotations.js";
 
 // Hard-coded annotations for step 3; storage replaces them in step 5.
 const annotations = [
@@ -71,6 +74,8 @@ const state = {
   view: structuredClone(defaultView),
   screen: null,
   annotations,
+  editingId: null,
+  formOpen: false,
 };
 
 state.view.filters.to = asOf;
@@ -117,6 +122,8 @@ searchInput.addEventListener("input", (event) => {
 /** Reads the screen from the address, shows the controls that belong to it and renders it. */
 function navigate() {
   state.screen = parseRoute(location.hash);
+  state.editingId = null;
+  state.formOpen = false;
   for (const control of listControls) {
     control.hidden = state.screen.name !== "list";
   }
@@ -135,7 +142,113 @@ window.addEventListener("hashchange", () => {
   }
 });
 
+/** Reads the form into an annotation draft (ADR-020): dates as
+ * `"YYYY-MM-DD"` strings, an empty end date as `null`, text trimmed, the
+ * checkbox as a boolean.
+ *
+ * @param {HTMLFormElement} form
+ * @returns {Object}
+ */
+function readDraft(form) {
+  const { date, endDate, kind, text, showAddedDate } = form.elements;
+  return {
+    date: date.value,
+    endDate: endDate.value || null,
+    kind: kind.value,
+    text: text.value.trim(),
+    showAddedDate: showAddedDate.checked,
+  };
+}
+
+/** Moves focus into the notes section after a render: the first form field when
+ * the form is open, the Add note button when it is closed.
+ */
+function focusNotes() {
+  const target =
+    table.querySelector(".annotation-form input") ??
+    table.querySelector(".annotation-add");
+  target?.focus();
+}
+
+/** Saves the form's annotation: creates one with a new id, or updates the
+ * edited one. The change listener has already shown a warning under each field
+ * that `withDefaults` resets (ADR-021).
+ *
+ * @param {HTMLFormElement} form
+ */
+function saveAnnotation(form) {
+  const draft = readDraft(form);
+  const { errors, warnings } = validateAnnotation(draft);
+  if (Object.keys(errors).length > 0) {
+    showErrors(form, errors);
+    return;
+  }
+
+  const saved = withDefaults(draft, warnings);
+  const edited = state.annotations.find((a) => a.id === state.editingId);
+  if (edited) Object.assign(edited, saved);
+  else
+    state.annotations.push({
+      ...saved,
+      id: crypto.randomUUID(),
+      createdAt: Temporal.Now.instant().toString(),
+      campaignId: state.screen.id,
+      countries: [],
+      author: null,
+    });
+
+  state.editingId = null;
+  state.formOpen = false;
+  render(state, table);
+  focusNotes();
+}
+
+/** Add, edit, cancel or delete from the notes section. Delete asks first.
+ *
+ * @param {string} action - `"create"`, `"edit"`, `"cancel"` or `"delete"`
+ * @param {string} [id] - The annotation an Edit button belongs to
+ */
+function runAnnotationAction(action, id) {
+  if (action === "create") {
+    state.editingId = null;
+    state.formOpen = true;
+  } else if (action === "edit") {
+    state.editingId = id;
+    state.formOpen = true;
+  } else if (action === "cancel") {
+    state.editingId = null;
+    state.formOpen = false;
+  } else if (action === "delete") {
+    if (!window.confirm("Delete this note?")) return;
+    state.annotations = state.annotations.filter(
+      (a) => a.id !== state.editingId,
+    );
+    state.editingId = null;
+    state.formOpen = false;
+  }
+  render(state, table);
+  focusNotes();
+}
+
+table.addEventListener("change", (event) => {
+  const form = event.target.form;
+  if (!form) return;
+  const { warnings } = validateAnnotation(readDraft(form));
+  showWarnings(form, warnings);
+});
+
+table.addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveAnnotation(event.target);
+});
+
 table.addEventListener("click", (event) => {
+  const action = event.target.closest("button[data-action]");
+  if (action) {
+    runAnnotationAction(action.dataset.action, action.dataset.id);
+    return;
+  }
+
   const button = event.target.closest("button[data-key]");
   if (!button) return;
 
