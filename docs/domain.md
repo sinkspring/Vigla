@@ -172,18 +172,18 @@ All three share filters (install dates, network, app, platform, goal, country), 
 
 An annotation is a dated note on one campaign or on all of them; the campaign details and the cohort grid show it as a note marker.
 
-| Field        | Type                                                                                             | Required | Notes                                                 |
-| ------------ | ------------------------------------------------------------------------------------------------ | -------- | ----------------------------------------------------- |
-| `id`         | string                                                                                           | yes      | `crypto.randomUUID()`                                 |
-| `date`       | `'YYYY-MM-DD'`                                                                                   | yes      | UTC day                                               |
-| `text`       | string                                                                                           | yes      | trimmed, 1–280 characters                             |
-| `createdAt`  | ISO 8601 timestamp                                                                               | yes      | set by the app                                        |
-| `campaignId` | string \| null                                                                                   | no       | `null` = global                                       |
-| `kind`       | `'bid' \| 'budget' \| 'creative' \| 'targeting' \| 'release' \| 'external' \| 'data' \| 'other'` | no       | default `'other'`                                     |
-| `countries`  | ISO alpha-2[]                                                                                    | no       | default `[]` = all; e.g. countries cut from targeting |
-| `endDate`    | `'YYYY-MM-DD'` \| null                                                                           | no       | inclusive end of a multi-day event                    |
-| `author`     | string \| null                                                                                   | no       | campaign manager          
-| `showAddedDate` | boolean | no | default `true`; the note ends with the day it was written (`createdAt`), e.g. "added 07.12.2026" |                            |
+| Field           | Type                                                                                             | Required | Notes                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------ |
+| `id`            | string                                                                                           | yes      | `crypto.randomUUID()`                                                                            |
+| `date`          | `'YYYY-MM-DD'`                                                                                   | yes      | UTC day                                                                                          |
+| `text`          | string                                                                                           | yes      | trimmed, 1–280 characters                                                                        |
+| `createdAt`     | ISO 8601 timestamp                                                                               | yes      | set by the app                                                                                   |
+| `campaignId`    | string \| null                                                                                   | no       | `null` = global                                                                                  |
+| `kind`          | `'bid' \| 'budget' \| 'creative' \| 'targeting' \| 'release' \| 'external' \| 'data' \| 'other'` | no       | default `'other'`                                                                                |
+| `countries`     | ISO alpha-2[]                                                                                    | no       | default `[]` = all; e.g. countries cut from targeting                                            |
+| `endDate`       | `'YYYY-MM-DD'` \| null                                                                           | no       | inclusive end of a multi-day event                                                               |
+| `author`        | string \| null                                                                                   | no       | campaign manager                                                                                 |
+| `showAddedDate` | boolean                                                                                          | no       | default `true`; the note ends with the day it was written (`createdAt`), e.g. "added 07.12.2026" |     |
 
 ## 6. Out of scope
 
