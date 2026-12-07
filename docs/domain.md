@@ -182,7 +182,8 @@ An annotation is a dated note on one campaign or on all of them; the campaign de
 | `kind`       | `'bid' \| 'budget' \| 'creative' \| 'targeting' \| 'release' \| 'external' \| 'data' \| 'other'` | no       | default `'other'`                                     |
 | `countries`  | ISO alpha-2[]                                                                                    | no       | default `[]` = all; e.g. countries cut from targeting |
 | `endDate`    | `'YYYY-MM-DD'` \| null                                                                           | no       | inclusive end of a multi-day event                    |
-| `author`     | string \| null                                                                                   | no       | campaign manager                                      |
+| `author`     | string \| null                                                                                   | no       | campaign manager          
+| `showAddedDate` | boolean | no | default `true`; the note ends with the day it was written (`createdAt`), e.g. "added 07.12.2026" |                            |
 
 ## 6. Out of scope
 
