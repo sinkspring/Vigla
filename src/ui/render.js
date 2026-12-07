@@ -7,6 +7,11 @@ import {
   tableOptions,
 } from "../state/view.js";
 import { routeHref } from "../state/route.js";
+import {
+  annotatedDates,
+  annotationsFor,
+  renderAnnotations,
+} from "./annotations.js";
 
 const LIST_TEXT_COLUMNS = [
   { key: "label", label: "Campaigns" },
@@ -89,9 +94,10 @@ function fillCell(element, cell) {
  * @param {Array<{key: string, label: string}>} textColumns - The first is the label; the others are attribute names
  * @param {Array<{key: string, label: string}>} columns - `table.columns`
  * @param {boolean} [linked] - The label links to the campaign screen; false for the total
+ * @param {Set<string>} [marks] - Row keys whose label gets a note marker
  * @returns {HTMLTableRowElement}
  */
-function renderRow(row, textColumns, columns, linked = false) {
+function renderRow(row, textColumns, columns, linked = false, marks) {
   const tr = document.createElement("tr");
 
   const name = document.createElement("th");
@@ -104,6 +110,13 @@ function renderRow(row, textColumns, columns, linked = false) {
     name.append(link);
   } else {
     name.textContent = row.label;
+  }
+  if (marks?.has(row.key)) {
+    const mark = document.createElement("span");
+    mark.className = "annotation-mark";
+    mark.setAttribute("aria-hidden", "true");
+    mark.textContent = " •";
+    name.append(mark, hiddenText(" Has a note"));
   }
   tr.append(name);
 
@@ -147,12 +160,13 @@ function renderEmptyRow(width, text) {
  * @param {Array<{key: string, label: string}>} options.textColumns - See renderRow
  * @param {{column: string, direction: "asc" | "desc"} | null} [options.sort] - See renderHeader
  * @param {boolean} [options.linked] - Row labels link to the campaign screen
+ * @param {Set<string>} [options.marks] - Row keys that get a note marker; see renderRow
  * @param {string} options.emptyText - Message when no rows are left
  * @returns {HTMLTableElement}
  */
 function renderTable(
   table,
-  { textColumns, sort = null, linked = false, emptyText },
+  { textColumns, sort = null, linked = false, marks, emptyText },
 ) {
   const thead = document.createElement("thead");
   thead.append(renderHeader(textColumns, table.columns, sort));
@@ -168,7 +182,7 @@ function renderTable(
   } else {
     tbody.append(
       ...table.rows.map((row) =>
-        renderRow(row, textColumns, table.columns, linked),
+        renderRow(row, textColumns, table.columns, linked, marks),
       ),
     );
 
@@ -221,9 +235,9 @@ function renderCampaignHeader(id, label) {
   return header;
 }
 
-/** Campaign screen: header with network name, then one row per day; not found when nothing knows the id.
+/** Campaign screen: header with network name, one row per day with its notes marked, then the notes; not found when nothing knows the id.
  *
- * @param {Object} state - App state
+ * @param {Object} state - App state: `annotations` plus what the table needs
  * @param {HTMLElement} root - Container the screen goes into
  */
 function renderCampaign(state, root) {
@@ -234,15 +248,18 @@ function renderCampaign(state, root) {
     return;
   }
 
+  const annotations = annotationsFor(state.annotations, id);
   const table = buildTable(state.rows, campaignTableOptions(state, id));
   document.title = `${label} · Vigla`;
   root.replaceChildren(
     renderCampaignHeader(id, label),
     renderTable(table, {
       textColumns: DAY_TEXT_COLUMNS,
+      marks: annotatedDates(annotations),
       emptyText: "No data for this campaign",
     }),
   );
+  if (annotations.length > 0) root.append(renderAnnotations(annotations));
 }
 
 /** Not-found screen, for an unknown address or campaign id.
@@ -277,7 +294,7 @@ function renderList(state, root) {
 
 /** Renders the screen of `state.screen` into `root`
  *
- * @param {Object} state - App state: `rows`, `campaigns`, `asOf`, `view`, `screen`
+ * @param {Object} state - App state: `rows`, `campaigns`, `asOf`, `view`, `screen`, `annotations`
  * @param {HTMLElement} root - Container the screen goes into
  */
 export function render(state, root) {

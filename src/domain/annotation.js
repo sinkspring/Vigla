@@ -2,6 +2,10 @@ import { Temporal } from "@js-temporal/polyfill";
 
 const MAX_TEXT_LENGTH = 280;
 
+/** An annotation outside these years is a typo, not a note; both ends are allowed. */
+const MIN_DATE = Temporal.PlainDate.from("2015-01-01");
+const MAX_DATE = Temporal.PlainDate.from("2050-12-31");
+
 /** Data and storage use one canonical shape, so other Temporal input forms are not accepted (ADR-014). */
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -64,6 +68,18 @@ function parseDate(value) {
   }
 }
 
+/** Whether a parsed date falls in the years annotations may use, both ends included.
+ *
+ * @param {Temporal.PlainDate} date
+ * @returns {boolean}
+ */
+function isWithinYears(date) {
+  return (
+    Temporal.PlainDate.compare(date, MIN_DATE) >= 0 &&
+    Temporal.PlainDate.compare(date, MAX_DATE) <= 0
+  );
+}
+
 /** Whether a countries value is a list of ISO alpha-2 codes; missing means "all countries",
  * while `null` is not a valid value and gets the default.
  *
@@ -81,7 +97,8 @@ function isValidCountries(countries) {
 /**
  * Checks one annotation draft (ADR-021). Required fields (date, text) go into
  * `errors` and block saving; invalid optional fields go into `warnings` and are
- * reset with {@link withDefaults}. Both objects are empty when the draft is valid.
+ * reset with {@link withDefaults}. Dates must fall between 2015-01-01 and
+ * 2050-12-31. Both objects are empty when the draft is valid.
  *
  * @param {AnnotationDraft} draft
  * @returns {AnnotationValidation}
@@ -93,6 +110,8 @@ export function validateAnnotation(draft) {
   const date = parseDate(draft.date);
   if (!draft.date) errors.date = "Required field";
   else if (!date) errors.date = "Not a valid date";
+  else if (!isWithinYears(date))
+    errors.date = "Date must be between 2015 and 2050";
 
   const text = typeof draft.text === "string" ? draft.text.trim() : "";
   if (!text) errors.text = "Required field";
@@ -102,6 +121,8 @@ export function validateAnnotation(draft) {
   if (draft.endDate != null) {
     const endDate = parseDate(draft.endDate);
     if (!endDate) warnings.endDate = "Not a valid date";
+    else if (!isWithinYears(endDate))
+      warnings.endDate = "End date must be between 2015 and 2050";
     else if (date && Temporal.PlainDate.compare(endDate, date) < 0)
       warnings.endDate = "End date is before the start date";
   }

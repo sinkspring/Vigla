@@ -132,6 +132,38 @@ tfoot td {
   border-top: 1px solid var(--ink-color-draft);
 }
 
+.annotations {
+  max-width: 60ch;
+  margin: 1.5rem auto 0;
+  text-align: left;
+}
+
+.annotations h3 {
+  font-family: "Monaspace Xenon", monospace, serif, system-ui;
+  color: var(--accent-color-draft);
+  margin-bottom: 0.5rem;
+}
+
+.annotations ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.annotations li {
+  border-top: 0.5px solid var(--ink-color-draft);
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+
+.annotation-date {
+  font-family: "Monaspace Xenon", monospace, serif, system-ui;
+}
+
+.annotation-mark {
+  color: var(--accent-color-draft);
+}
+
 #mainContainer a {
   color: inherit;
 }
