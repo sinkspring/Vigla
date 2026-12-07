@@ -59,7 +59,18 @@
   - Accepted costs: more code than a template string
 - ADR-018 — Updating the DOM after a state change: `render` rebuilds the whole table on every change; filter controls stay outside the rebuilt area
 - ADR-019 — Navigation between the list and campaign details: hash routes (`#/campaign/<id>`)
-  - The project currently has no server, isn't indexed by search indexes and there is no need for link-previews
+  - The project currently has no server, isn't indexed by search engines and there is no need for link-previews
   - The browser does the most work automatically: back, forward, reload, opening in a new tab
   - Accepted costs: the server never receives the part after `#`
   - Revisit when the app gets a server
+- ADR-020 — Annotation form values: `form.elements`, read on submit
+  - Fields are converted according to the data shape
+- ADR-021 — Annotation validation: `validateAnnotation` function, returns a message for each invalid field, shown next to it
+  - Invalid optional field does not prevent annotation from saving but there is a warning that the field won't be shown (and will be reset to default); required fields (`date`, `text`) block saving
+  - `novalidate` from browser to have all rules shaped by the dashboard's logic
+- ADR-022 — Annotation ids: `crypto.randomUUID()`
+- ADR-023 — Annotation storage: `{ version, items }` under `vigla:annotations`
+  - Older versions are upgraded with field value that was `not set` if new fields are added
+  - If data is corrupted, the storage module returns `{ annotations, corrupted }` and the UI shows a mesasage
+  - Optional fields that fail validation are left out
+  - The last corrupted data is saved under `vigla:annotations:corrupt` for debugging
