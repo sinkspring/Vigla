@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   deleteAnnotation,
   listAnnotations,
+  removeCorruptedAnnotations,
   saveAnnotation,
 } from "./storage.js";
 
@@ -122,23 +123,26 @@ describe("listAnnotations", () => {
     expect(corrupted).toBe(true);
   });
 
-  test("a broken string is reported and backed up", () => {
+  test("a broken string is reported and appended to the backup", () => {
     const store = memoryStore({ [STORAGE_KEY]: '{"broken' });
 
     expect(listAnnotations(store)).toEqual({
       annotations: [],
       corrupted: true,
     });
-    expect(store.getItem(CORRUPT_KEY)).toBe('{"broken');
+    expect(JSON.parse(store.getItem(CORRUPT_KEY))).toEqual(['{"broken']);
   });
 
-  test("the backup holds the latest corrupted string", () => {
+  test("the backup keeps every corrupted string", () => {
     const store = memoryStore({ [STORAGE_KEY]: '{"broken' });
     listAnnotations(store);
     store.setItem(STORAGE_KEY, "[oops");
     listAnnotations(store);
 
-    expect(store.getItem(CORRUPT_KEY)).toBe("[oops");
+    expect(JSON.parse(store.getItem(CORRUPT_KEY))).toEqual([
+      '{"broken',
+      "[oops",
+    ]);
   });
 
   test("saving after a corrupted read works and keeps the backup", () => {
@@ -151,7 +155,7 @@ describe("listAnnotations", () => {
       annotations: [annotation],
       corrupted: false,
     });
-    expect(store.getItem(CORRUPT_KEY)).toBe('{"broken');
+    expect(JSON.parse(store.getItem(CORRUPT_KEY))).toEqual(['{"broken']);
   });
 
   test("changing a listed annotation does not change what is stored", () => {
@@ -209,13 +213,135 @@ describe("proposed", () => {
   });
 
   test("JSON that is not a list is reported as corrupted", () => {
-    const store = memoryStore({
-      [STORAGE_KEY]: JSON.stringify({ version: 1, items: {} }),
-    });
+    const raw = JSON.stringify({ version: 1, items: {} });
+    const store = memoryStore({ [STORAGE_KEY]: raw });
 
     expect(listAnnotations(store)).toEqual({
       annotations: [],
       corrupted: true,
+    });
+    expect(JSON.parse(store.getItem(CORRUPT_KEY))).toEqual([raw]);
+  });
+
+  test("leaves out an item without an id", () => {
+    const store = storeWith([
+      annotationWith({ id: "a1" }),
+      annotationWith({ id: undefined }),
+    ]);
+
+    const { annotations, corrupted } = listAnnotations(store);
+    expect(annotations.map((annotation) => annotation.id)).toEqual(["a1"]);
+    expect(corrupted).toBe(true);
+  });
+
+  test("leaves out an item without a createdAt", () => {
+    const store = storeWith([annotationWith({ createdAt: undefined })]);
+
+    expect(listAnnotations(store)).toEqual({
+      annotations: [],
+      corrupted: true,
+    });
+  });
+
+  describe("removeCorruptedAnnotations", () => {
+    test("moves invalid items to the log and keeps the valid ones", () => {
+      const store = storeWith([
+        annotationWith({ id: "a1" }),
+        annotationWith({ id: "a2", date: "2026-02-30" }),
+      ]);
+
+      removeCorruptedAnnotations(store);
+
+      const stored = JSON.parse(store.getItem(STORAGE_KEY));
+      expect(stored.items.map((item) => item.id)).toEqual(["a1"]);
+
+      const log = JSON.parse(store.getItem(CORRUPT_KEY));
+      expect(log).toHaveLength(1);
+      expect(JSON.parse(log[0]).id).toBe("a2");
+      expect(listAnnotations(store).corrupted).toBe(false);
+    });
+
+    test("appends to an existing log", () => {
+      const store = storeWith([
+        annotationWith({ id: "a1" }),
+        annotationWith({ id: "a2", date: "2026-02-30" }),
+      ]);
+      store.setItem(CORRUPT_KEY, JSON.stringify(["old"]));
+
+      removeCorruptedAnnotations(store);
+
+      const log = JSON.parse(store.getItem(CORRUPT_KEY));
+      expect(log).toHaveLength(2);
+      expect(log[0]).toBe("old");
+      expect(JSON.parse(log[1]).id).toBe("a2");
+    });
+
+    test("keeps the backup of an unreadable store", () => {
+      const store = memoryStore({ [STORAGE_KEY]: '{"broken' });
+
+      removeCorruptedAnnotations(store);
+
+      expect(listAnnotations(store)).toEqual({
+        annotations: [],
+        corrupted: false,
+      });
+      expect(JSON.parse(store.getItem(CORRUPT_KEY))).toEqual(['{"broken']);
+    });
+
+    test("migrates a raw log value before appending", () => {
+      const store = storeWith([
+        annotationWith({ id: "a1" }),
+        annotationWith({ id: "a2", date: "2026-02-30" }),
+      ]);
+      store.setItem(CORRUPT_KEY, '{"broken');
+
+      removeCorruptedAnnotations(store);
+
+      const log = JSON.parse(store.getItem(CORRUPT_KEY));
+      expect(log).toHaveLength(2);
+      expect(log[0]).toBe('{"broken');
+      expect(JSON.parse(log[1]).id).toBe("a2");
+    });
+
+    test("migrates a non-array JSON log before appending", () => {
+      const store = storeWith([
+        annotationWith({ id: "a1" }),
+        annotationWith({ id: "a2", date: "2026-02-30" }),
+      ]);
+      const oldValue = JSON.stringify({ version: 1, items: {} });
+      store.setItem(CORRUPT_KEY, oldValue);
+
+      removeCorruptedAnnotations(store);
+
+      const log = JSON.parse(store.getItem(CORRUPT_KEY));
+      expect(log).toHaveLength(2);
+      expect(log[0]).toBe(oldValue);
+      expect(JSON.parse(log[1]).id).toBe("a2");
+    });
+
+    test("logs a damaged item without a createdAt", () => {
+      const store = storeWith([
+        annotationWith({ id: "a1" }),
+        annotationWith({ id: "a2", createdAt: undefined }),
+      ]);
+
+      removeCorruptedAnnotations(store);
+
+      expect(listAnnotations(store).corrupted).toBe(false);
+      const log = JSON.parse(store.getItem(CORRUPT_KEY));
+      expect(log).toHaveLength(1);
+      expect(JSON.parse(log[0]).id).toBe("a2");
+    });
+
+    test("logs two identical damaged items once", () => {
+      const store = storeWith([
+        annotationWith({ id: "a2", date: "2026-02-30" }),
+        annotationWith({ id: "a2", date: "2026-02-30" }),
+      ]);
+
+      removeCorruptedAnnotations(store);
+
+      expect(JSON.parse(store.getItem(CORRUPT_KEY))).toHaveLength(1);
     });
   });
 });

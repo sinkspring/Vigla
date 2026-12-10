@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { validateAnnotation, withDefaults } from "../domain/annotation.js";
 
 /** Where annotations live; these keys are known only to this module (ADR-023). */
@@ -17,12 +18,37 @@ const OPTIONAL_FIELDS = [
 ];
 
 /**
+ * Whether a value can be an annotation id: a non-empty string.
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isValidId(value) {
+  return typeof value === "string" && value.length > 0;
+}
+
+/**
+ * Whether a value is a timestamp the UI can format (docs/domain.md, section 5).
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isValidCreatedAt(value) {
+  if (typeof value !== "string") return false;
+  try {
+    Temporal.Instant.from(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The part of `localStorage` this module uses; tests pass an in-memory fake.
  *
  * @typedef {Object} Store
  * @property {(key: string) => string | null} getItem
  * @property {(key: string, value: string) => void} setItem
- * @property {(key: string) => void} removeItem
  */
 
 /**
@@ -36,9 +62,34 @@ function write(store, items) {
 }
 
 /**
+ * Appends one raw value to the corrupt log (ADR-023). The log is a JSON array
+ * of strings, one per corruption, so an older backup is never overwritten. A
+ * value that is already in the log is not added again.
+ *
+ * @param {Store} store
+ * @param {string} entry
+ */
+function appendCorrupt(store, entry) {
+  const raw = store.getItem(CORRUPT_KEY);
+  const entries = [];
+  if (raw != null) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) entries.push(...parsed);
+      else entries.push(raw);
+    } catch {
+      entries.push(raw);
+    }
+  }
+  if (entries.includes(entry)) return;
+  entries.push(entry);
+  store.setItem(CORRUPT_KEY, JSON.stringify(entries));
+}
+
+/**
  * Reads the stored items without checking them, so a save keeps the items it
- * does not understand. Unreadable data is backed up and reported (ADR-023);
- * bad data is returned, not thrown.
+ * does not understand. Unreadable data is appended to the corrupt log and
+ * reported (ADR-023); bad data is returned, not thrown.
  *
  * @param {Store} store
  * @returns {{ items: unknown[], corrupted: boolean }}
@@ -51,14 +102,14 @@ function readItems(store) {
   try {
     value = JSON.parse(raw);
   } catch {
-    store.setItem(CORRUPT_KEY, raw);
+    appendCorrupt(store, raw);
     return { items: [], corrupted: true };
   }
 
   // Version 0 stored a plain array; newer versions store `{ version, items }`.
   const items = Array.isArray(value) ? value : value?.items;
   if (!Array.isArray(items)) {
-    store.setItem(CORRUPT_KEY, raw);
+    appendCorrupt(store, raw);
     return { items: [], corrupted: true };
   }
   return { items, corrupted: false };
@@ -66,7 +117,8 @@ function readItems(store) {
 
 /**
  * Turns one stored item, or an annotation about to be saved, into a clean
- * annotation, or `null` when a required field is invalid (ADR-021, ADR-023).
+ * annotation, or `null` when a required field (`id`, `createdAt`, `date` or
+ * `text`) is invalid (ADR-021, ADR-023).
  * Invalid and missing optional fields get their defaults; the input is not
  * changed.
  *
@@ -77,6 +129,7 @@ function toAnnotation(item) {
   if (typeof item !== "object" || item === null || Array.isArray(item)) {
     return null;
   }
+  if (!isValidId(item.id) || !isValidCreatedAt(item.createdAt)) return null;
 
   const { errors, warnings } = validateAnnotation(item);
   if (Object.keys(errors).length > 0) return null;
@@ -143,4 +196,21 @@ export function deleteAnnotation(store, id) {
   const remaining = items.filter((item) => item?.id !== id);
   if (remaining.length === items.length) return;
   write(store, remaining);
+}
+
+/**
+ * Moves every stored item that is not a valid annotation to the corrupt log,
+ * then writes only the valid items (ADR-023). The Notes section's Remove
+ * corrupted button calls this; reporting the log is deferred.
+ *
+ * @param {Store} store
+ */
+export function removeCorruptedAnnotations(store) {
+  const { items } = readItems(store);
+  const valid = [];
+  for (const item of items) {
+    if (toAnnotation(item) === null) appendCorrupt(store, JSON.stringify(item));
+    else valid.push(item);
+  }
+  write(store, valid);
 }
