@@ -237,7 +237,7 @@ function renderCampaignHeader(id, label) {
 
 /** Campaign screen: header with network name, one row per day with its notes marked, then the notes; not found when nothing knows the id.
  *
- * @param {Object} state - App state: `annotations` plus what the table needs
+ * @param {Object} state - App state: `annotations`, `annotationsCorrupted` plus what the table needs
  * @param {HTMLElement} root - Container the screen goes into
  */
 function renderCampaign(state, root) {
@@ -261,6 +261,7 @@ function renderCampaign(state, root) {
     renderAnnotations(annotations, {
       editingId: state.editingId,
       open: state.formOpen,
+      corrupted: state.annotationsCorrupted,
     }),
   );
 }
@@ -297,7 +298,7 @@ function renderList(state, root) {
 
 /** Renders the screen of `state.screen` into `root`
  *
- * @param {Object} state - App state: `rows`, `campaigns`, `asOf`, `view`, `screen`, `annotations`
+ * @param {Object} state - App state: `rows`, `campaigns`, `asOf`, `view`, `screen`, `annotations`, `annotationsCorrupted`
  * @param {HTMLElement} root - Container the screen goes into
  */
 export function render(state, root) {

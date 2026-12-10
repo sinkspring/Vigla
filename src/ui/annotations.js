@@ -317,11 +317,12 @@ export function showWarnings(form, warnings) {
  * @param {Object} [state] - The form's state
  * @param {string | null} [state.editingId] - Id of the annotation being edited
  * @param {boolean} [state.open] - The form is shown
+ * @param {boolean} [state.corrupted] - Some stored annotations could not be read
  * @returns {HTMLElement}
  */
 export function renderAnnotations(
   annotations,
-  { editingId = null, open = false } = {},
+  { editingId = null, open = false, corrupted = false } = {},
 ) {
   const heading = document.createElement("h3");
   heading.textContent = "Notes";
@@ -338,6 +339,14 @@ export function renderAnnotations(
   section.className = "annotations";
   section.append(header);
 
+  if (corrupted) {
+    const message = document.createElement("p");
+    message.className = "annotation-message";
+    message.textContent =
+      "Some saved notes could not be read and were skipped.";
+    section.prepend(message);
+  }
+
   if (open) {
     const edited = annotations.find((a) => a.id === editingId) ?? null;
     section.append(list, annotationForm(edited));
@@ -348,6 +357,16 @@ export function renderAnnotations(
     add.dataset.action = "create";
     add.textContent = "Add note";
     header.append(add);
+
+    if (corrupted) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "annotation-remove-corrupted";
+      remove.dataset.action = "remove-corrupted";
+      remove.textContent = "Remove corrupted";
+      header.append(remove);
+    }
+
     section.append(list);
   }
   return section;

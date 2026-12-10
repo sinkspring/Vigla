@@ -1,6 +1,12 @@
 import "./styles.css";
 import { Temporal } from "@js-temporal/polyfill";
 import { fixture, campaigns, asOf } from "./data/fixture.extended.js";
+import {
+  deleteAnnotation,
+  listAnnotations,
+  removeCorruptedAnnotations,
+  saveAnnotation,
+} from "./data/storage.js";
 import { networkOf } from "./domain/metrics.js";
 import { defaultView, nextSort } from "./state/view.js";
 import { render } from "./ui/render.js";
@@ -8,64 +14,7 @@ import { parseRoute } from "./state/route.js";
 import { validateAnnotation, withDefaults } from "./domain/annotation.js";
 import { showErrors, showWarnings } from "./ui/annotations.js";
 
-// Hard-coded annotations for step 3; storage replaces them in step 5.
-const annotations = [
-  {
-    id: "6b1d7f0e-2c8a-4a5f-9d3e-1a0f2b4c6d8e",
-    date: "2026-10-20",
-    text: "Daily budget raised from $500 to $600",
-    createdAt: "2026-10-20T08:15:00Z",
-    campaignId: "applovin:5f8a66qb",
-    kind: "budget",
-    countries: [],
-    endDate: "2026-10-22",
-    author: null,
-  },
-  {
-    id: "9e4c2a80-7f1b-4d6c-8a3e-5b0c7d9e1f2a",
-    date: "2026-11-02",
-    text: "Creative refresh: three new playables",
-    createdAt: "2026-11-02T10:40:00Z",
-    campaignId: "applovin:5f8a66qb",
-    kind: "creative",
-    countries: [],
-    endDate: null,
-    author: null,
-  },
-  {
-    id: "3f8d0b2e-6a4c-4f9b-8e1d-7c5a2b0d9e4f",
-    date: "2026-10-21",
-    text: "Targeting cut to DE, AT and CH",
-    createdAt: "2026-10-21T09:05:00Z",
-    campaignId: "applovin:7c21d9ka",
-    kind: "targeting",
-    countries: [],
-    endDate: null,
-    author: null,
-  },
-  {
-    id: "c2a7e4f1-9b3d-4e6a-8c0f-2d5b7a9c1e3f",
-    date: "2026-10-22",
-    text: "Starting of the Halloween event",
-    createdAt: "2026-10-22T12:00:00Z",
-    campaignId: null,
-    kind: "external",
-    countries: [],
-    endDate: null,
-    author: null,
-  },
-  {
-    id: "1d5b9e3c-8a2f-4b7d-9c6e-0f4a2d8b5e7c",
-    date: "2026-10-30",
-    text: '<img src=x onerror="alert(1)">',
-    createdAt: "2026-10-30T16:20:00Z",
-    campaignId: "applovin:5f8a66qb",
-    kind: "other",
-    countries: [],
-    endDate: null,
-    author: null,
-  },
-];
+const stored = listAnnotations(window.localStorage);
 
 const state = {
   rows: fixture,
@@ -73,7 +22,8 @@ const state = {
   asOf,
   view: structuredClone(defaultView),
   screen: null,
-  annotations,
+  annotations: stored.annotations,
+  annotationsCorrupted: stored.corrupted,
   editingId: null,
   formOpen: false,
 };
@@ -171,12 +121,12 @@ function focusNotes() {
 }
 
 /** Saves the form's annotation: creates one with a new id, or updates the
- * edited one. The change listener has already shown a warning under each field
- * that `withDefaults` resets (ADR-021).
+ * edited one, then writes it to storage. The change listener has already shown
+ * a warning under each field that `withDefaults` resets (ADR-021).
  *
  * @param {HTMLFormElement} form
  */
-function saveAnnotation(form) {
+function saveFormAnnotation(form) {
   const draft = readDraft(form);
   const { errors, warnings } = validateAnnotation(draft);
   if (Object.keys(errors).length > 0) {
@@ -186,16 +136,21 @@ function saveAnnotation(form) {
 
   const saved = withDefaults(draft, warnings);
   const edited = state.annotations.find((a) => a.id === state.editingId);
-  if (edited) Object.assign(edited, saved);
-  else
-    state.annotations.push({
+  let annotation;
+  if (edited) {
+    annotation = Object.assign(edited, saved);
+  } else {
+    annotation = {
       ...saved,
       id: crypto.randomUUID(),
       createdAt: Temporal.Now.instant().toString(),
       campaignId: state.screen.id,
       countries: [],
       author: null,
-    });
+    };
+    state.annotations.push(annotation);
+  }
+  saveAnnotation(window.localStorage, annotation);
 
   state.editingId = null;
   state.formOpen = false;
@@ -203,9 +158,11 @@ function saveAnnotation(form) {
   focusNotes();
 }
 
-/** Add, edit, cancel or delete from the notes section. Delete asks first.
+/** Add, edit, cancel, delete or remove corrupted notes from the notes section.
+ * Delete asks first.
  *
- * @param {string} action - `"create"`, `"edit"`, `"cancel"` or `"delete"`
+ * @param {string} action - `"create"`, `"edit"`, `"cancel"`, `"delete"` or
+ * `"remove-corrupted"`
  * @param {string} [id] - The annotation an Edit button belongs to
  */
 function runAnnotationAction(action, id) {
@@ -220,11 +177,16 @@ function runAnnotationAction(action, id) {
     state.formOpen = false;
   } else if (action === "delete") {
     if (!window.confirm("Delete this note?")) return;
+    deleteAnnotation(window.localStorage, state.editingId);
     state.annotations = state.annotations.filter(
       (a) => a.id !== state.editingId,
     );
     state.editingId = null;
     state.formOpen = false;
+  } else if (action === "remove-corrupted") {
+    if (!window.confirm("Remove corrupted notes?")) return;
+    removeCorruptedAnnotations(window.localStorage);
+    state.annotationsCorrupted = false;
   }
   render(state, table);
   focusNotes();
@@ -239,7 +201,7 @@ table.addEventListener("change", (event) => {
 
 table.addEventListener("submit", (event) => {
   event.preventDefault();
-  saveAnnotation(event.target);
+  saveFormAnnotation(event.target);
 });
 
 table.addEventListener("click", (event) => {
