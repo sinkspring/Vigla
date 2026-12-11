@@ -1,16 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-
-/** Every kind an annotation can have (docs/domain.md, section 5). */
-const KINDS = [
-  "bid",
-  "budget",
-  "creative",
-  "targeting",
-  "release",
-  "external",
-  "data",
-  "other",
-];
+import { KINDS } from "../domain/annotation.js";
 
 /**
  * The annotations a campaign screen shows: its own and the global ones
@@ -60,9 +49,18 @@ function formatDate(date) {
   return `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${year}`;
 }
 
+/** The kind as it is shown: `"budget"` becomes `"Budget"`.
+ *
+ * @param {string} kind
+ * @returns {string}
+ */
+function kindLabel(kind) {
+  return kind[0].toUpperCase() + kind.slice(1);
+}
+
 /**
  * One annotation line: its date, or the range when there is an `endDate`,
- * then the text and an Edit button. Text from data goes in through
+ * then the kind, the text and an Edit button. Text from data goes in through
  * `textContent` (ADR-017).
  *
  * @param {Object} annotation
@@ -72,6 +70,7 @@ function renderAnnotation({
   id,
   date,
   endDate,
+  kind,
   text,
   createdAt,
   showAddedDate,
@@ -81,6 +80,10 @@ function renderAnnotation({
   dateLine.textContent = endDate
     ? `${formatDate(date)} – ${formatDate(endDate)}`
     : formatDate(date);
+
+  const kindName = document.createElement("span");
+  kindName.className = "annotation-kind";
+  kindName.textContent = `${kindLabel(kind)}:`;
 
   const body = document.createElement("span");
   body.textContent = text;
@@ -94,7 +97,7 @@ function renderAnnotation({
 
   const content = document.createElement("span");
   content.className = "annotation-content";
-  content.append(dateLine, ": ", body);
+  content.append(dateLine, ": ", kindName, " ", body);
   if (showAddedDate !== false) {
     const added = document.createElement("em");
     added.className = "annotation-added";
@@ -175,9 +178,7 @@ function kindSelect(value) {
   control.id = "annotation-kind";
   control.name = "kind";
   control.append(
-    ...KINDS.map(
-      (kind) => new Option(kind[0].toUpperCase() + kind.slice(1), kind),
-    ),
+    ...[...KINDS].map((kind) => new Option(kindLabel(kind), kind)),
   );
   control.value = value;
   return control;

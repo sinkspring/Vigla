@@ -176,6 +176,11 @@ tfoot td {
   font-family: "Monaspace Xenon", monospace, serif, system-ui;
 }
 
+.annotation-kind {
+  font-weight: 600;
+  font-style: italic;
+}
+
 .annotation-mark {
   color: var(--accent-color-draft);
 }

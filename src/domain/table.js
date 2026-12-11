@@ -116,7 +116,12 @@ function buildCell(column, stats) {
 
   const value = column.compute(stats);
   if (value == null) {
-    return { value: null, text: "—", state: "undefined", coverage };
+    return {
+      value: null,
+      text: format.formatMetric(value, column.format),
+      state: "undefined",
+      coverage,
+    };
   }
 
   // MIN_COVERAGE to under 100% → partial, marked with "*".

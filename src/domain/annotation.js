@@ -9,7 +9,8 @@ const MAX_DATE = Temporal.PlainDate.from("2050-12-31");
 /** Data and storage use one canonical shape, so other Temporal input forms are not accepted (ADR-014). */
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-const KINDS = new Set([
+/** Every kind an annotation can have (docs/domain.md, section 5). */
+export const KINDS = new Set([
   "bid",
   "budget",
   "creative",
