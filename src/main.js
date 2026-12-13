@@ -1,6 +1,6 @@
 import "./styles.css";
 import { Temporal } from "@js-temporal/polyfill";
-import { fixture, campaigns, asOf } from "./data/fixture.extended.js";
+import { fetchJson } from "./data/http.js";
 import {
   deleteAnnotation,
   listAnnotations,
@@ -17,9 +17,9 @@ import { showErrors, showWarnings } from "./ui/annotations.js";
 const stored = listAnnotations(window.localStorage);
 
 const state = {
-  rows: fixture,
-  campaigns,
-  asOf,
+  rows: [],
+  campaigns: [],
+  asOf: null,
   view: structuredClone(defaultView),
   screen: null,
   annotations: stored.annotations,
@@ -28,8 +28,6 @@ const state = {
   formOpen: false,
 };
 
-state.view.filters.to = asOf;
-
 const table = document.querySelector("#mainContainer");
 const networkSelect = document.querySelector("#networkFilter");
 const fromInput = document.querySelector("#fromDate");
@@ -37,15 +35,6 @@ const toInput = document.querySelector("#toDate");
 const searchInput = document.querySelector("#nameSearch");
 const listControls = document.querySelectorAll('[data-screen="list"]');
 
-const networks = new Set(state.rows.map((r) => networkOf(r.campaignId)));
-networkSelect.append(...[...networks].sort().map((n) => new Option(n)));
-
-fromInput.max = asOf;
-toInput.max = asOf;
-
-networkSelect.value = state.view.filters.networks[0] ?? "";
-fromInput.value = state.view.filters.from ?? "";
-toInput.value = state.view.filters.to ?? "";
 searchInput.value = state.view.search;
 
 networkSelect.addEventListener("change", (event) => {
@@ -68,6 +57,30 @@ searchInput.addEventListener("input", (event) => {
   state.view.search = event.target.value;
   render(state, table);
 });
+
+/** Puts the fetched sample into the state and fills the controls that depend on
+ * it: the network options, the date inputs' limits and the filter values.
+ *
+ * @param {{ rows: Array<Object>, campaigns: Array<Object>, asOf: string }} data
+ */
+function applyDataset({ rows, campaigns, asOf }) {
+  state.rows = rows;
+  state.campaigns = campaigns;
+  state.asOf = asOf;
+  state.view.filters.to = asOf;
+
+  const networks = new Set(rows.map((r) => networkOf(r.campaignId)));
+  networkSelect.append(...[...networks].sort().map((n) => new Option(n)));
+
+  fromInput.max = asOf;
+  toInput.max = asOf;
+
+  networkSelect.value = state.view.filters.networks[0] ?? "";
+  fromInput.value = state.view.filters.from ?? "";
+  toInput.value = state.view.filters.to ?? "";
+
+  render(state, table);
+}
 
 /** Reads the screen from the address, shows the controls that belong to it and renders it. */
 function navigate() {
@@ -223,3 +236,5 @@ table.addEventListener("click", (event) => {
 });
 
 navigate();
+
+fetchJson("/data/sample.json").then(applyDataset);
