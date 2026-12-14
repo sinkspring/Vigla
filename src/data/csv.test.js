@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseCsv } from "./csv.js";
+import { parseCsv, parseCsvInfo } from "./csv.js";
 
 /** The fields of the record at `index`, parsed from `text`. */
 function fieldsAt(text, index = 0) {
@@ -305,5 +305,17 @@ describe("header names", () => {
 
     expect(headers).toEqual(["Date", "Spend", ""]);
     expect(fieldsAt(text)[""]).toBe("");
+  });
+});
+
+describe("parseCsvInfo", () => {
+  test("reports the delimiter found in the header", () => {
+    expect(parseCsvInfo("a;b\n1;2").delimiter).toBe(";");
+    expect(parseCsvInfo("a,b\n1,2").delimiter).toBe(",");
+  });
+
+  test("reports the opening line of an unterminated quote, or null", () => {
+    expect(parseCsvInfo('a,b\n"x,1\n2,3').quoteLine).toBe(2);
+    expect(parseCsvInfo('a,b\n"x\ny",2').quoteLine).toBeNull();
   });
 });

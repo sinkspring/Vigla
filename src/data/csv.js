@@ -67,7 +67,8 @@ function fieldsOf(headers, cells) {
 }
 
 /**
- * Splits CSV text into a header and records, per ADR-025.
+ * Splits CSV text into a header, records, the delimiter found in the header and
+ * the opening line of an unterminated quote (ADR-025).
  *
  * A four-state machine reads the file one character at a time: at the start of
  * a field, inside an unquoted field, inside a quoted field, and just after a
@@ -79,9 +80,9 @@ function fieldsOf(headers, cells) {
  * the header has more semicolons than commas, `,` otherwise.
  *
  * @param {string} text - the whole file
- * @returns {{ headers: string[], records: { line: number, fields: Object<string, string> }[] }}
+ * @returns {{ headers: string[], records: { line: number, fields: Object<string, string> }[], delimiter: string, quoteLine: number | null }}
  */
-export function parseCsv(text) {
+export function parseCsvInfo(text) {
   const source = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const delimiter = delimiterOf(source);
 
@@ -91,6 +92,7 @@ export function parseCsv(text) {
   let state = "start";
   let line = 1;
   let recordLine = 1;
+  let openedLine = null;
 
   const endField = () => {
     fields.push(field);
@@ -124,6 +126,7 @@ export function parseCsv(text) {
         if (char === '"') {
           field = "";
           state = "quoted";
+          openedLine = line;
         } else if (char === delimiter) {
           endField();
         } else if (char === " ") {
@@ -174,5 +177,18 @@ export function parseCsv(text) {
       line: record.line,
       fields: fieldsOf(header, record.fields),
     })),
+    delimiter,
+    quoteLine: state === "quoted" ? openedLine : null,
   };
+}
+
+/**
+ * Splits CSV text into a header and records, per ADR-025.
+ *
+ * @param {string} text - the whole file
+ * @returns {{ headers: string[], records: { line: number, fields: Object<string, string> }[] }}
+ */
+export function parseCsv(text) {
+  const { headers, records } = parseCsvInfo(text);
+  return { headers, records };
 }
