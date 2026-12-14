@@ -9,6 +9,7 @@ import {
 } from "./data/storage.js";
 import { networkOf } from "./domain/metrics.js";
 import { defaultView, nextSort } from "./state/view.js";
+import { failed, initialLoad, loaded, startLoading } from "./state/load.js";
 import { render } from "./ui/render.js";
 import { parseRoute } from "./state/route.js";
 import { validateAnnotation, withDefaults } from "./domain/annotation.js";
@@ -16,10 +17,11 @@ import { showErrors, showWarnings } from "./ui/annotations.js";
 
 const stored = listAnnotations(window.localStorage);
 
-const state = {
+let state = {
   rows: [],
   campaigns: [],
   asOf: null,
+  load: initialLoad,
   view: structuredClone(defaultView),
   screen: null,
   annotations: stored.annotations,
@@ -40,46 +42,73 @@ searchInput.value = state.view.search;
 networkSelect.addEventListener("change", (event) => {
   const { value } = event.target;
   state.view.filters.networks = value ? [value] : [];
-  render(state, table);
+  renderScreen();
 });
 
 fromInput.addEventListener("change", (event) => {
   state.view.filters.from = event.target.value || null;
-  render(state, table);
+  renderScreen();
 });
 
 toInput.addEventListener("change", (event) => {
   state.view.filters.to = event.target.value || null;
-  render(state, table);
+  renderScreen();
 });
 
 searchInput.addEventListener("input", (event) => {
   state.view.search = event.target.value;
-  render(state, table);
+  renderScreen();
 });
 
-/** Puts the fetched sample into the state and fills the controls that depend on
- * it: the network options, the date inputs' limits and the filter values.
- *
- * @param {{ rows: Array<Object>, campaigns: Array<Object>, asOf: string }} data
+/** Shows the list's filter controls only when the list is on screen with data,
+ * then renders the screen.
  */
-function applyDataset({ rows, campaigns, asOf }) {
-  state.rows = rows;
-  state.campaigns = campaigns;
-  state.asOf = asOf;
-  state.view.filters.to = asOf;
+function renderScreen() {
+  for (const control of listControls) {
+    control.hidden =
+      state.screen.name !== "list" || state.load.status !== "loaded";
+  }
+  render(state, table);
+}
 
-  const networks = new Set(rows.map((r) => networkOf(r.campaignId)));
+/** Fills the controls that depend on the loaded dataset: the network options,
+ * the date inputs' limits and the filter values.
+ */
+function fillControls() {
+  state.view.filters.to = state.asOf;
+
+  const networks = new Set(state.rows.map((r) => networkOf(r.campaignId)));
   networkSelect.append(...[...networks].sort().map((n) => new Option(n)));
 
-  fromInput.max = asOf;
-  toInput.max = asOf;
+  fromInput.max = state.asOf;
+  toInput.max = state.asOf;
 
   networkSelect.value = state.view.filters.networks[0] ?? "";
   fromInput.value = state.view.filters.from ?? "";
   toInput.value = state.view.filters.to ?? "";
+}
 
-  render(state, table);
+/** Loads the sample into the state: at startup, and again when Retry is pressed
+ * after a failure.
+ */
+function loadSample() {
+  state = startLoading(state);
+  renderScreen();
+
+  const showFailure = (error) => {
+    state = failed(state, error);
+    renderScreen();
+  };
+
+  fetchJson("/data/sample.json").then((data) => {
+    try {
+      state = loaded(state, data);
+      fillControls();
+      renderScreen();
+    } catch (error) {
+      showFailure(error);
+    }
+  }, showFailure);
 }
 
 /** Reads the screen from the address, shows the controls that belong to it and renders it. */
@@ -87,10 +116,7 @@ function navigate() {
   state.screen = parseRoute(location.hash);
   state.editingId = null;
   state.formOpen = false;
-  for (const control of listControls) {
-    control.hidden = state.screen.name !== "list";
-  }
-  render(state, table);
+  renderScreen();
 }
 
 // Focus goes to the new heading, or back to the campaign's link
@@ -101,7 +127,7 @@ window.addEventListener("hashchange", () => {
     const links = table.querySelectorAll("a[data-id]");
     [...links].find((a) => a.dataset.id === previous.id)?.focus();
   } else {
-    table.querySelector("h2").focus();
+    table.querySelector("h2")?.focus();
   }
 });
 
@@ -167,7 +193,7 @@ function saveFormAnnotation(form) {
 
   state.editingId = null;
   state.formOpen = false;
-  render(state, table);
+  renderScreen();
   focusNotes();
 }
 
@@ -201,7 +227,7 @@ function runAnnotationAction(action, id) {
     removeCorruptedAnnotations(window.localStorage);
     state.annotationsCorrupted = false;
   }
-  render(state, table);
+  renderScreen();
   focusNotes();
 }
 
@@ -218,6 +244,11 @@ table.addEventListener("submit", (event) => {
 });
 
 table.addEventListener("click", (event) => {
+  if (event.target.closest('button[data-action="retry"]')) {
+    loadSample();
+    return;
+  }
+
   const action = event.target.closest("button[data-action]");
   if (action) {
     runAnnotationAction(action.dataset.action, action.dataset.id);
@@ -229,7 +260,7 @@ table.addEventListener("click", (event) => {
 
   const { key } = button.dataset;
   state.view.sort = nextSort(state.view.sort, key);
-  render(state, table);
+  renderScreen();
 
   const buttons = table.querySelectorAll("button[data-key]");
   [...buttons].find((b) => b.dataset.key === key)?.focus();
@@ -237,4 +268,4 @@ table.addEventListener("click", (event) => {
 
 navigate();
 
-fetchJson("/data/sample.json").then(applyDataset);
+loadSample();

@@ -20,6 +20,12 @@ const LIST_TEXT_COLUMNS = [
 
 const DAY_TEXT_COLUMNS = [{ key: "label", label: "Date" }];
 
+const LOAD_TEXT = {
+  notLoaded: "The data has not loaded yet.",
+  loading: "Loading the data…",
+  empty: "The data arrived, but it's empty.",
+};
+
 /** Header row: the text columns, then the metric columns, in order.
  * With `sort`, every header is a sort button; without it, headers are plain text.
  *
@@ -296,13 +302,45 @@ function renderList(state, root) {
   );
 }
 
+/** One view for every status before or instead of the table: nothing loaded,
+ * loading, loaded but empty, or failed with the reason and a Retry button.
+ *
+ * @param {{status: string, error: string | null}} load - `state.load`
+ * @param {HTMLElement} root - Container the view goes into
+ */
+function renderLoad(load, root) {
+  const message = document.createElement("p");
+  message.textContent =
+    load.status === "failed" ? load.error : LOAD_TEXT[load.status];
+
+  const view = document.createElement("div");
+  view.className = "load-view";
+  view.append(message);
+
+  if (load.status === "failed") {
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.dataset.action = "retry";
+    retry.className = "load-retry";
+    retry.textContent = "Retry";
+    view.append(retry);
+  }
+
+  document.title = "Vigla - UA Dashboard";
+  root.replaceChildren(view);
+}
+
 /** Renders the screen of `state.screen` into `root`
  *
- * @param {Object} state - App state: `rows`, `campaigns`, `asOf`, `view`, `screen`, `annotations`, `annotationsCorrupted`
+ * A load status other than `loaded` replaces every screen, so a campaign deep
+ * link waits for the data instead of showing Not found.
+ *
+ * @param {Object} state - App state: `load`, `rows`, `campaigns`, `asOf`, `view`, `screen`, `annotations`, `annotationsCorrupted`
  * @param {HTMLElement} root - Container the screen goes into
  */
 export function render(state, root) {
-  if (state.screen.name === "campaign") renderCampaign(state, root);
-  else if (state.screen.name === "notFound") renderNotFound(root);
+  if (state.screen.name === "notFound") renderNotFound(root);
+  else if (state.load.status !== "loaded") renderLoad(state.load, root);
+  else if (state.screen.name === "campaign") renderCampaign(state, root);
   else renderList(state, root);
 }

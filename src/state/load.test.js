@@ -1,0 +1,87 @@
+import { describe, expect, test } from "vitest";
+import { failed, initialLoad, loaded, startLoading } from "./load.js";
+import { HttpError } from "../data/http.js";
+
+const notLoaded = { load: initialLoad };
+
+const data = {
+  asOf: "2026-02-01",
+  campaigns: [{ id: "applovin:1", name: "One", network: "applovin" }],
+  rows: [
+    {
+      date: "2026-02-01",
+      campaignId: "applovin:1",
+      country: "US",
+      spend: 10,
+    },
+  ],
+};
+
+const httpError = (kind, status) =>
+  new HttpError(kind, "load failed", { url: "/data/sample.json", status });
+
+describe("load status", () => {
+  test("the first status is not loaded", () => {
+    expect(initialLoad).toEqual({ status: "notLoaded", error: null });
+  });
+
+  test("start loading from not loaded gives loading", () => {
+    expect(startLoading(notLoaded).load).toEqual({
+      status: "loading",
+      error: null,
+    });
+  });
+
+  test("data with rows gives loaded, with the rows, campaigns and asOf", () => {
+    const state = loaded(notLoaded, data);
+    expect(state.load).toEqual({ status: "loaded", error: null });
+    expect(state.rows).toBe(data.rows);
+    expect(state.campaigns).toBe(data.campaigns);
+    expect(state.asOf).toBe(data.asOf);
+  });
+
+  test("data with no rows gives loaded but empty", () => {
+    const state = loaded(notLoaded, { ...data, rows: [] });
+    expect(state.load.status).toBe("empty");
+  });
+
+  test("a transition leaves the old state as it was", () => {
+    const old = { load: initialLoad, rows: [] };
+    const next = loaded(old, data);
+    expect(next).not.toBe(old);
+    expect(old.load).toEqual({ status: "notLoaded", error: null });
+    expect(old.rows).toEqual([]);
+  });
+
+  test("an HttpError gives failed with a message for its kind", () => {
+    const loads = ["network", "status", "format"].map(
+      (kind) => failed(notLoaded, httpError(kind, 404)).load,
+    );
+    expect(loads.map((load) => load.status)).toEqual([
+      "failed",
+      "failed",
+      "failed",
+    ]);
+
+    const messages = loads.map((load) => load.error);
+    expect(new Set(messages).size).toBe(3);
+    for (const message of messages) expect(message).toMatch(/Retry/);
+  });
+
+  test("an error without a kind still gets a message with Retry", () => {
+    const state = failed(notLoaded, new Error("boom"));
+    expect(state.load.status).toBe("failed");
+    expect(state.load.error).toMatch(/Retry/);
+  });
+
+  test("the status message names the status code", () => {
+    const state = failed(notLoaded, httpError("status", 503));
+    expect(state.load.error).toContain("503");
+  });
+
+  test("start loading from failed gives loading and drops the error", () => {
+    const failedState = failed(notLoaded, httpError("network"));
+    const state = startLoading(failedState);
+    expect(state.load).toEqual({ status: "loading", error: null });
+  });
+});
