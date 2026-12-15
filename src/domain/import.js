@@ -92,12 +92,13 @@ function rowKey(row) {
 /**
  * Runs the CSV parser and parseRow over one file (ADR-026, open questions 1–5).
  * A file-level problem returns `{ ok: false, problems, notes }` and no dataset;
- * otherwise the dataset has the latest accepted date as `asOf`, campaigns from
- * campaignName when present, and accepted rows. Rows with problems and duplicate
- * keys are rejected in the report; blank lines are skipped and counted in notes.
+ * otherwise the dataset has the latest accepted date as `asOf`, the DailyRow
+ * fields present in the header, campaigns from campaignName when present, and
+ * accepted rows. Rows with problems and duplicate keys are rejected in the
+ * report; blank lines are skipped and counted in notes.
  *
  * @param {string} text - the whole CSV file
- * @returns {{ ok: true, dataset: { asOf: string | null, campaigns: Array<Object>, rows: Array<Object> }, report: { accepted: number, rejected: Array<Object>, notes: string[] } } | { ok: false, problems: Array<Object>, notes: string[] }}
+ * @returns {{ ok: true, dataset: { asOf: string | null, fields: string[], campaigns: Array<Object>, rows: Array<Object> }, report: { accepted: number, rejected: Array<Object>, notes: string[] } } | { ok: false, problems: Array<Object>, notes: string[] }}
  */
 export function importCsv(text) {
   if (text.trim() === "") {
@@ -181,9 +182,12 @@ export function importCsv(text) {
     );
   }
   if (dataRecords === 0) notes.push("no data rows");
+  const fields = [...columns.keys()].filter(
+    (field) => field !== "campaignName",
+  );
   return {
     ok: true,
-    dataset: { asOf, campaigns, rows },
+    dataset: { asOf, fields, campaigns, rows },
     report: { accepted: rows.length, rejected, notes },
   };
 }

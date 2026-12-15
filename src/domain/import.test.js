@@ -125,6 +125,35 @@ describe("importCsv", () => {
     ]);
     expect(result.report.notes).toEqual(["1 blank line skipped"]);
   });
+
+  test("dataset.fields lists the header's DailyRow fields without campaignName or unknown columns", () => {
+    const result = importCsv(
+      csv(
+        "date,campaignId,country,spend,installs,impressions,retainedD7,campaignName,notes",
+        "2026-10-21,applovin:5f8a66qb,US,12.5,3,1000,5,Puzzle,ignore",
+      ),
+    );
+    expect(result.dataset.fields).toEqual([
+      "date",
+      "campaignId",
+      "country",
+      "spend",
+      "installs",
+      "impressions",
+      "retainedD7",
+    ]);
+  });
+
+  test("dataset.fields comes from the header even when there are no data rows", () => {
+    const result = importCsv(`${HEADER}\n`);
+    expect(result.dataset.fields).toEqual([
+      "date",
+      "campaignId",
+      "country",
+      "spend",
+      "installs",
+    ]);
+  });
 });
 
 describe("proposed", () => {
