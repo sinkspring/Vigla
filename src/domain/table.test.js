@@ -221,6 +221,97 @@ describe("buildTable", () => {
       },
     );
   });
+  describe("hidden columns", () => {
+    const keys = (table) => table.columns.map((column) => column.key);
+    const baseFields = ["date", "campaignId", "country", "spend", "installs"];
+
+    test("an upload without revenue columns hides Revenue, ROAS and ARPU", () => {
+      const table = buildTable(fixture, {
+        keyFunc: (r) => r.campaignId,
+        columns: [
+          { metric: "spend" },
+          { metric: "installs" },
+          { metric: "cpi" },
+          { metric: "revenue", n: 7 },
+          { metric: "roas", n: 7 },
+          { metric: "arpu", n: 7 },
+        ],
+        fields: baseFields,
+        asOf,
+      });
+      expect(table.columns).toEqual([
+        { key: "spend", label: "Spend" },
+        { key: "installs", label: "Installs" },
+        { key: "cpi", label: "CPI" },
+      ]);
+    });
+
+    test("an upload with revD7 only shows ROAS D7 and Revenue D7", () => {
+      const table = buildTable(fixture, {
+        keyFunc: (r) => r.campaignId,
+        columns: [
+          { metric: "roas", n: 7 },
+          { metric: "revenue", n: 7 },
+        ],
+        fields: [...baseFields, "revD7"],
+        asOf,
+      });
+      expect(keys(table)).toEqual(["roasD7", "revenueD7"]);
+    });
+
+    test("an upload without impressions hides CPM and IPM", () => {
+      const table = buildTable(fixture, {
+        keyFunc: (r) => r.campaignId,
+        columns: [{ metric: "spend" }, { metric: "cpm" }, { metric: "ipm" }],
+        fields: baseFields,
+        asOf,
+      });
+      expect(keys(table)).toEqual(["spend"]);
+    });
+
+    test("an upload with iapRevD30 shows ROAS D30 with blank cells while immature", () => {
+      const table = buildTable([fixture[0]], {
+        keyFunc: (r) => r.campaignId,
+        columns: [{ metric: "roas", n: 30 }],
+        fields: [...baseFields, "iapRevD30"],
+        asOf,
+      });
+      expect(keys(table)).toEqual(["roasD30"]);
+      expect(table.rows[0].cells.roasD30).toMatchObject({
+        state: "blank",
+        text: "",
+      });
+    });
+
+    test("without retainedD7 or payersD7, RR, Payer % and CPPU are hidden", () => {
+      const table = buildTable(fixture, {
+        keyFunc: (r) => r.campaignId,
+        columns: [
+          { metric: "spend" },
+          { metric: "rr", n: 7 },
+          { metric: "payerRate", n: 7 },
+          { metric: "cppu", n: 7 },
+        ],
+        fields: baseFields,
+        asOf,
+      });
+      expect(keys(table)).toEqual(["spend"]);
+    });
+
+    test("an upload with revD7 only hides revenue columns for other windows", () => {
+      const table = buildTable(fixture, {
+        keyFunc: (r) => r.campaignId,
+        columns: [
+          { metric: "roas", n: 7 },
+          { metric: "roas", n: 30 },
+        ],
+        fields: [...baseFields, "revD7"],
+        asOf,
+      });
+      expect(keys(table)).toEqual(["roasD7"]);
+    });
+  });
+
   describe("row attributes", () => {
     const options = {
       keyFunc: (r) => r.campaignId,

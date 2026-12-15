@@ -4,6 +4,7 @@ import { networkOf } from "../domain/metrics.js";
 import {
   campaignLabel,
   campaignTableOptions,
+  currentSort,
   tableOptions,
 } from "../state/view.js";
 import { routeHref } from "../state/route.js";
@@ -31,7 +32,7 @@ const LOAD_TEXT = {
  *
  * @param {Array<{key: string, label: string}>} textColumns - e.g. `LIST_TEXT_COLUMNS`
  * @param {Array<{key: string, label: string}>} columns - `table.columns`
- * @param {{column: string, direction: "asc" | "desc"} | null} sort - `state.view.sort`, or null for a table with a fixed order
+ * @param {{column: string, direction: "asc" | "desc"} | null} sort - `currentSort(state)`, or null for a table with a fixed order
  * @returns {HTMLTableRowElement}
  */
 function renderHeader(textColumns, columns, sort) {
@@ -295,7 +296,7 @@ function renderList(state, root) {
   root.replaceChildren(
     renderTable(table, {
       textColumns: LIST_TEXT_COLUMNS,
-      sort: state.view.sort,
+      sort: currentSort(state),
       linked: true,
       emptyText: "No campaigns match the filters",
     }),

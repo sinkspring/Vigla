@@ -101,6 +101,40 @@ function resolveColumn({ metric, n = 0 }) {
   };
 }
 
+/** DailyRow fields a metric source reads for cohort window `n`. */
+function sourceFields(source, n) {
+  switch (source) {
+    case "all":
+      return ["spend", "installs"];
+    case "impressions":
+      return ["impressions"];
+    case "retained":
+      return [`retainedD${n}`];
+    case "payers":
+      return [`payersD${n}`];
+    case "revenue":
+      return [`iapRevD${n}`, `adRevD${n}`, `revD${n}`];
+  }
+}
+
+/**
+ * Resolves requested metric columns, hiding those whose source fields the
+ * dataset lacks (ADR-006). The field list comes from the upload header, so a
+ * column stays visible when its fields are present but all null (immature cohort).
+ *
+ * @param {Array<{metric: string, n?: number}>} columns - Requested columns, in order
+ * @param {Array<string>} fields - DailyRow field names present in the dataset
+ * @returns {Array<Object>} Resolved columns that are shown (see resolveColumn)
+ */
+export function visibleColumns(columns, fields) {
+  const present = new Set(fields);
+  return columns
+    .map(resolveColumn)
+    .filter((column) =>
+      sourceFields(column.source, column.n).some((field) => present.has(field)),
+    );
+}
+
 /** Builds one cell from a slice: blank, undefined, partial or value (ADR-012).
  *
  * @param {Object} column - Resolved column (see resolveColumn)
@@ -174,6 +208,7 @@ function sortValueOf(column, columnDefs, attributes) {
  * @param {Object<string, (key: string) => string>} [options.attributes] - Text columns of a group key, e.g. `{ network: networkOf }`
  * @param {Array<{metric: string, n?: number}>} options.columns - Metrics to show, in order
  *   `n` is the cohort window in days and defaults to 0. e.g. `[{ metric: "spend" }, { metric: "roas", n: 7 }]`
+ * @param {Array<string>} [options.fields] - DailyRow fields the dataset has; columns whose source fields are all absent are hidden (ADR-006). Omit to show every requested column.
  * @param {string | Temporal.PlainDate} options.asOf - Last day the upload's revenue covers
  * @param {Object} [options.filters] - Passed to filterRows
  * @param {{column: string, direction?: "asc" | "desc"}} [options.sort] - Column key, e.g. "spend" or "roasD7", an attribute name, or "label" to sort by row name; the total row is never sorted
@@ -187,12 +222,16 @@ export function buildTable(
     labelOf = () => undefined,
     attributes = {},
     columns,
+    fields = null,
     asOf,
     filters = {},
     sort = null,
   },
 ) {
-  const columnDefs = columns.map(resolveColumn);
+  const columnDefs =
+    fields === null
+      ? columns.map(resolveColumn)
+      : visibleColumns(columns, fields);
 
   const sortValue = sort && sortValueOf(sort.column, columnDefs, attributes);
 

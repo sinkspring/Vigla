@@ -1,4 +1,5 @@
 import { matchesName, networkOf } from "../domain/metrics.js";
+import { visibleColumns } from "../domain/table.js";
 
 const defaultView = {
   columns: [
@@ -21,6 +22,43 @@ const defaultView = {
 
 const TEXT_COLUMNS = ["label", "network"];
 
+/** DailyRow fields of the dataset: the upload's header fields when present, otherwise
+ * the keys present in its rows, which is how the sample gets its field list.
+ *
+ * @param {Object} state - App state: `fields` and `rows`
+ * @returns {Array<string>}
+ */
+function datasetFields(state) {
+  if (state.fields) return state.fields;
+  return [...new Set(state.rows.flatMap((row) => Object.keys(row)))];
+}
+
+/** The current sort when its column is shown for these fields, otherwise the default sort.
+ *
+ * @param {Object} view - `state.view`
+ * @param {Array<string>} fields - DailyRow fields of the dataset
+ * @returns {{column: string, direction: "asc" | "desc"}}
+ */
+function visibleSort(view, fields) {
+  const { sort } = view;
+  if (TEXT_COLUMNS.includes(sort.column)) return sort;
+  const shown = visibleColumns(view.columns, fields).some(
+    (column) => column.key === sort.column,
+  );
+  return shown ? sort : defaultView.sort;
+}
+
+/**
+ * The sort shown and applied on the campaign list: `state.view.sort` when its
+ * column is visible for the dataset fields, otherwise `defaultView.sort`.
+ *
+ * @param {Object} state - App state
+ * @returns {{column: string, direction: "asc" | "desc"}}
+ */
+function currentSort(state) {
+  return visibleSort(state.view, datasetFields(state));
+}
+
 /** Turns state into `buildTable` options for the campaign list.
  *
  * The name search becomes a `campaignIds` filter, so the total covers only the found campaigns.
@@ -31,6 +69,7 @@ const TEXT_COLUMNS = ["label", "network"];
 function tableOptions(state) {
   const names = new Map(state.campaigns.map((c) => [c.id, c.name]));
   const { search, filters } = state.view;
+  const fields = datasetFields(state);
   const campaignIds = search.trim()
     ? state.campaigns
         .filter((c) => matchesName(c.name, search))
@@ -43,8 +82,9 @@ function tableOptions(state) {
     attributes: { network: networkOf },
     asOf: state.asOf,
     columns: state.view.columns,
+    fields,
     filters: { ...filters, campaignIds },
-    sort: state.view.sort,
+    sort: visibleSort(state.view, fields),
   };
 }
 
@@ -61,6 +101,7 @@ function campaignTableOptions(state, id) {
     keyFunc: (r) => r.date,
     asOf: state.asOf,
     columns: state.view.columns,
+    fields: datasetFields(state),
     filters: { countries: state.view.filters.countries, campaignIds: [id] },
     sort: { column: "label", direction: "desc" },
   };
@@ -93,6 +134,7 @@ function nextSort(sort, column) {
 
 export {
   defaultView,
+  currentSort,
   tableOptions,
   campaignTableOptions,
   campaignLabel,

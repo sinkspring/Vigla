@@ -8,7 +8,7 @@ import {
   saveAnnotation,
 } from "./data/storage.js";
 import { networkOf } from "./domain/metrics.js";
-import { defaultView, nextSort } from "./state/view.js";
+import { currentSort, defaultView, nextSort } from "./state/view.js";
 import { failed, initialLoad, loaded, startLoading } from "./state/load.js";
 import { render } from "./ui/render.js";
 import { parseRoute } from "./state/route.js";
@@ -259,7 +259,7 @@ table.addEventListener("click", (event) => {
   if (!button) return;
 
   const { key } = button.dataset;
-  state.view.sort = nextSort(state.view.sort, key);
+  state.view.sort = nextSort(currentSort(state), key);
   renderScreen();
 
   const buttons = table.querySelectorAll("button[data-key]");

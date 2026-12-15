@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   defaultView,
+  currentSort,
   tableOptions,
   campaignTableOptions,
   campaignLabel,
@@ -14,12 +15,12 @@ test("view survives a JSON round trip", () => {
 });
 
 test("default view is a valid table config", () => {
-  const state = { asOf, campaigns, view: defaultView };
+  const state = { rows: fixture, asOf, campaigns, view: defaultView };
   expect(() => buildTable(fixture, tableOptions(state))).not.toThrow();
 });
 
 test("tableOptions gives rows their campaign names and networks", () => {
-  const state = { asOf, campaigns, view: defaultView };
+  const state = { rows: fixture, asOf, campaigns, view: defaultView };
   const table = buildTable(fixture, tableOptions(state));
   const row = table.rows.find((r) => r.key === "applovin:5f8a66qb");
   expect(row.label).toBe("US_Puzzle,Android_ROAS");
@@ -30,7 +31,12 @@ describe("name search", () => {
   const tableFor = (search) =>
     buildTable(
       fixture,
-      tableOptions({ asOf, campaigns, view: { ...defaultView, search } }),
+      tableOptions({
+        rows: fixture,
+        asOf,
+        campaigns,
+        view: { ...defaultView, search },
+      }),
     );
 
   test.each(["puzzle", "PUZZLE", "  puzzle "])(
@@ -76,7 +82,7 @@ describe("nextSort", () => {
 
 describe("campaignTableOptions", () => {
   const id = "applovin:5f8a66qb";
-  const state = { asOf, campaigns, view: defaultView };
+  const state = { rows: fixture, asOf, campaigns, view: defaultView };
 
   test("one row per day of the campaign, newest first", () => {
     const options = campaignTableOptions(state, id);
@@ -107,8 +113,84 @@ describe("campaignTableOptions", () => {
       },
       search: "tiktok",
     };
-    const options = campaignTableOptions({ asOf, campaigns, view }, id);
+    const options = campaignTableOptions(
+      { rows: fixture, asOf, campaigns, view },
+      id,
+    );
     expect(buildTable(fixture, options).rows).toHaveLength(4);
+  });
+});
+
+describe("hidden columns", () => {
+  const baseState = { rows: fixture, asOf, campaigns, view: defaultView };
+  const withoutRevenue = ["date", "campaignId", "country", "spend", "installs"];
+  const keys = (table) => table.columns.map((column) => column.key);
+
+  test("the sample's fields show every current column", () => {
+    const table = buildTable(fixture, tableOptions(baseState));
+    expect(keys(table)).toEqual([
+      "spend",
+      "installs",
+      "cpi",
+      "cpm",
+      "ipm",
+      "rrD7",
+      "payerRateD7",
+      "cppuD7",
+      "revenueD7",
+      "roasD7",
+      "arpuD7",
+    ]);
+  });
+
+  test("view.sort on roasD7 falls back to the default when revenue is hidden", () => {
+    const view = {
+      ...defaultView,
+      sort: { column: "roasD7", direction: "asc" },
+    };
+    const state = { ...baseState, fields: withoutRevenue, view };
+    const options = tableOptions(state);
+    expect(options.sort).toEqual(defaultView.sort);
+    expect(currentSort(state)).toEqual(defaultView.sort);
+    expect(() => buildTable(fixture, options)).not.toThrow();
+  });
+
+  test("hiding doesn't change view.columns; the columns come back with the sample", () => {
+    const view = structuredClone(defaultView);
+    const hiddenState = { ...baseState, fields: withoutRevenue, view };
+    const hidden = buildTable(fixture, tableOptions(hiddenState));
+    expect(keys(hidden)).not.toContain("revenueD7");
+    expect(view.columns).toEqual(defaultView.columns);
+
+    const sample = buildTable(fixture, tableOptions({ ...baseState, view }));
+    expect(keys(sample)).toContain("revenueD7");
+  });
+
+  test("the campaign daily table hides the same columns as the list", () => {
+    const state = { ...baseState, fields: withoutRevenue };
+    const table = buildTable(
+      fixture,
+      campaignTableOptions(state, "applovin:5f8a66qb"),
+    );
+    expect(keys(table)).not.toContain("revenueD7");
+  });
+
+  test("a visible metric sort is kept with the sample's fields", () => {
+    const sort = { column: "roasD7", direction: "asc" };
+    const state = { ...baseState, view: { ...defaultView, sort } };
+    expect(tableOptions(state).sort).toEqual(sort);
+    expect(currentSort(state)).toEqual(sort);
+  });
+
+  test("a text sort is kept without revenue", () => {
+    const sort = { column: "network", direction: "asc" };
+    const state = {
+      ...baseState,
+      fields: withoutRevenue,
+      view: { ...defaultView, sort },
+    };
+    expect(tableOptions(state).sort).toEqual(sort);
+    expect(currentSort(state)).toEqual(sort);
   });
 });
 
