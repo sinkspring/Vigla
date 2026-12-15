@@ -45,6 +45,18 @@ describe("load status", () => {
     expect(state.load.status).toBe("empty");
   });
 
+  test("loaded puts upload fields into the state", () => {
+    const fields = ["date", "campaignId", "spend", "installs"];
+    const state = loaded(notLoaded, { ...data, fields });
+    expect(state.fields).toBe(fields);
+  });
+
+  test("loading the sample clears fields from an earlier upload", () => {
+    const uploaded = loaded(notLoaded, { ...data, fields: ["date"] });
+    const state = loaded(uploaded, data);
+    expect(state.fields).toBeNull();
+  });
+
   test("a transition leaves the old state as it was", () => {
     const old = { load: initialLoad, rows: [] };
     const next = loaded(old, data);

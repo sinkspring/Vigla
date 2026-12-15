@@ -40,19 +40,21 @@ function startLoading(state) {
 
 /**
  * Puts loaded data into the state; a file with no rows is `empty`, not
- * `loaded`.
+ * `loaded`. An upload's `fields` become `state.fields`; data without them
+ * (the sample) clears fields from an earlier upload.
  *
  * @param {Object} state - App state
- * @param {{rows: Array<Object>, campaigns: Array<Object>, asOf: string}} data
+ * @param {{rows: Array<Object>, campaigns: Array<Object>, asOf: string, fields?: Array<string>}} data
  * @returns {Object} A new state
  */
-function loaded(state, { rows, campaigns, asOf }) {
+function loaded(state, { rows, campaigns, asOf, fields = null }) {
   return {
     ...state,
     load: { status: rows.length === 0 ? "empty" : "loaded", error: null },
     rows,
     campaigns,
     asOf,
+    fields,
   };
 }
 
