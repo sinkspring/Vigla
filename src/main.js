@@ -7,6 +7,7 @@ import {
   removeCorruptedAnnotations,
   saveAnnotation,
 } from "./data/storage.js";
+import { importCsv, mergeRows } from "./domain/import.js";
 import { networkOf } from "./domain/metrics.js";
 import { currentSort, defaultView, nextSort } from "./state/view.js";
 import { failed, initialLoad, loaded, startLoading } from "./state/load.js";
@@ -21,6 +22,8 @@ let state = {
   rows: [],
   campaigns: [],
   asOf: null,
+  fields: null,
+  source: "sample",
   load: initialLoad,
   view: structuredClone(defaultView),
   screen: null,
@@ -28,6 +31,7 @@ let state = {
   annotationsCorrupted: stored.corrupted,
   editingId: null,
   formOpen: false,
+  uploadReport: null,
 };
 
 const table = document.querySelector("#mainContainer");
@@ -35,6 +39,7 @@ const networkSelect = document.querySelector("#networkFilter");
 const fromInput = document.querySelector("#fromDate");
 const toInput = document.querySelector("#toDate");
 const searchInput = document.querySelector("#nameSearch");
+const csvInput = document.querySelector("#csvFile");
 const listControls = document.querySelectorAll('[data-screen="list"]');
 
 searchInput.value = state.view.search;
@@ -60,6 +65,11 @@ searchInput.addEventListener("input", (event) => {
   renderScreen();
 });
 
+csvInput.addEventListener("change", (event) => {
+  const file = event.target.files[0];
+  if (file) uploadCsv(file);
+});
+
 /** Shows the list's filter controls only when the list is on screen with data,
  * then renders the screen.
  */
@@ -77,12 +87,21 @@ function renderScreen() {
 function fillControls() {
   state.view.filters.to = state.asOf;
 
-  const networks = new Set(state.rows.map((r) => networkOf(r.campaignId)));
-  networkSelect.append(...[...networks].sort().map((n) => new Option(n)));
+  const networks = [
+    ...new Set(state.rows.map((r) => networkOf(r.campaignId))),
+  ].sort();
+  networkSelect.replaceChildren(
+    new Option("All networks", ""),
+    ...networks.map((n) => new Option(n)),
+  );
 
   fromInput.max = state.asOf;
   toInput.max = state.asOf;
 
+  const selectedNetwork = state.view.filters.networks[0] ?? "";
+  if (selectedNetwork && !networks.includes(selectedNetwork)) {
+    state.view.filters.networks = [];
+  }
   networkSelect.value = state.view.filters.networks[0] ?? "";
   fromInput.value = state.view.filters.from ?? "";
   toInput.value = state.view.filters.to ?? "";
@@ -109,6 +128,126 @@ function loadSample() {
       showFailure(error);
     }
   }, showFailure);
+}
+
+/** The later of two `"YYYY-MM-DD"` dates, ignoring a missing one. */
+function latestDate(first, second) {
+  if (!first) return second;
+  if (!second) return first;
+  const comparison = Temporal.PlainDate.compare(
+    Temporal.PlainDate.from(first),
+    Temporal.PlainDate.from(second),
+  );
+  return comparison >= 0 ? first : second;
+}
+
+/** The fields of both datasets, keeping the first dataset's order. */
+function mergeFields(current, incoming) {
+  return [...new Set([...current, ...incoming])];
+}
+
+/** The earliest `"YYYY-MM-DD"` date among these rows, or null when there are none. */
+function earliestDate(rows) {
+  let earliest = null;
+  for (const row of rows) {
+    if (
+      earliest === null ||
+      Temporal.PlainDate.compare(
+        Temporal.PlainDate.from(row.date),
+        Temporal.PlainDate.from(earliest),
+      ) < 0
+    ) {
+      earliest = row.date;
+    }
+  }
+  return earliest;
+}
+
+/** Adds or updates the upload's campaigns by id; a newer name replaces the old one. */
+function mergeCampaigns(current, incoming) {
+  const byId = new Map(current.map((c) => [c.id, c]));
+  for (const campaign of incoming) byId.set(campaign.id, campaign);
+  return [...byId.values()];
+}
+
+/** Keeps the loaded data and status, and shows a file-level upload problem. */
+function showUploadFailure(previous, problems, notes = []) {
+  state = {
+    ...previous,
+    uploadReport: { ok: false, problems, notes },
+  };
+  renderScreen();
+}
+
+/** Reads the chosen CSV file, imports it and merges it into the current data.
+ * The first upload replaces the sample; later ones merge by row key. A
+ * file-level problem keeps the current data and shows the problem.
+ */
+async function uploadCsv(file) {
+  const previous = state;
+  state = startLoading(state);
+  renderScreen();
+
+  try {
+    let text;
+    try {
+      text = await file.text();
+    } catch {
+      showUploadFailure(previous, [
+        { line: null, field: null, reason: "The file could not be read." },
+      ]);
+      return;
+    }
+
+    const result = importCsv(text);
+    if (!result.ok) {
+      showUploadFailure(previous, result.problems, result.notes);
+      return;
+    }
+
+    const uploadReport = {
+      ok: true,
+      ...result.report,
+      campaigns: result.dataset.campaigns.map((c) => c.name),
+    };
+    if (result.dataset.rows.length === 0) {
+      state = { ...previous, uploadReport };
+      renderScreen();
+      return;
+    }
+
+    const fromSample = previous.source === "sample";
+    const { rows } = mergeRows(
+      fromSample ? [] : previous.rows,
+      result.dataset.rows,
+    );
+    const campaigns = mergeCampaigns(
+      fromSample ? [] : previous.campaigns,
+      result.dataset.campaigns,
+    );
+    const fields = mergeFields(
+      fromSample ? [] : (previous.fields ?? []),
+      result.dataset.fields,
+    );
+    state.view.filters.from = earliestDate(rows);
+    state = {
+      ...loaded(state, {
+        rows,
+        campaigns,
+        asOf: latestDate(
+          fromSample ? null : previous.asOf,
+          result.dataset.asOf,
+        ),
+        fields,
+      }),
+      source: "upload",
+      uploadReport,
+    };
+    fillControls();
+    renderScreen();
+  } finally {
+    csvInput.value = "";
+  }
 }
 
 /** Reads the screen from the address, shows the controls that belong to it and renders it. */

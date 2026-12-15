@@ -13,6 +13,7 @@ import {
   annotationsFor,
   renderAnnotations,
 } from "./annotations.js";
+import { renderUploadReport } from "./upload.js";
 
 const LIST_TEXT_COLUMNS = [
   { key: "label", label: "Campaigns" },
@@ -285,15 +286,17 @@ function renderNotFound(root) {
   root.replaceChildren(screenHeading("Not found"), text, backLink());
 }
 
-/** Renders the campaign table into `root`
+/** Renders the upload report, when there is one, and the campaign table into `root`
  *
- * @param {Object} state - App state: `rows`, `campaigns`, `asOf`, `view`
+ * @param {Object} state - App state: `rows`, `campaigns`, `asOf`, `view`, `uploadReport`
  * @param {HTMLElement} root - Container the table goes into
  */
 function renderList(state, root) {
   const table = buildTable(state.rows, tableOptions(state));
   document.title = "Vigla - UA Dashboard";
-  root.replaceChildren(
+  const content = [];
+  if (state.uploadReport) content.push(renderUploadReport(state.uploadReport));
+  content.push(
     renderTable(table, {
       textColumns: LIST_TEXT_COLUMNS,
       sort: currentSort(state),
@@ -301,6 +304,7 @@ function renderList(state, root) {
       emptyText: "No campaigns match the filters",
     }),
   );
+  root.replaceChildren(...content);
 }
 
 /** One view for every status before or instead of the table: nothing loaded,
@@ -336,7 +340,7 @@ function renderLoad(load, root) {
  * A load status other than `loaded` replaces every screen, so a campaign deep
  * link waits for the data instead of showing Not found.
  *
- * @param {Object} state - App state: `load`, `rows`, `campaigns`, `asOf`, `view`, `screen`, `annotations`, `annotationsCorrupted`
+ * @param {Object} state - App state: `load`, `rows`, `campaigns`, `asOf`, `view`, `screen`, `annotations`, `annotationsCorrupted`, `uploadReport`
  * @param {HTMLElement} root - Container the screen goes into
  */
 export function render(state, root) {
