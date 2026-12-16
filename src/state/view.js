@@ -71,9 +71,9 @@ function tableOptions(state) {
   const { search, filters } = state.view;
   const fields = datasetFields(state);
   const campaignIds = search.trim()
-    ? state.campaigns
-        .filter((c) => matchesName(c.name, search))
-        .map((c) => c.id)
+    ? [
+        ...new Set([...names.keys(), ...state.rows.map((r) => r.campaignId)]),
+      ].filter((id) => matchesName(names.get(id) ?? id, search))
     : undefined;
 
   return {

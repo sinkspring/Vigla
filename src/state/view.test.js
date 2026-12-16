@@ -55,6 +55,19 @@ describe("name search", () => {
   test("no match leaves no rows", () => {
     expect(tableFor("tiktok").rows).toEqual([]);
   });
+
+  test("a search matches a campaign that only the rows know by its id", () => {
+    const state = {
+      rows: fixture,
+      asOf,
+      campaigns: [],
+      view: { ...defaultView, search: "applovin:5f8a66qb" },
+    };
+    const table = buildTable(fixture, tableOptions(state));
+
+    expect(table.rows.map((row) => row.key)).toEqual(["applovin:5f8a66qb"]);
+    expect(table.rows[0].label).toBe("applovin:5f8a66qb");
+  });
 });
 
 describe("nextSort", () => {
