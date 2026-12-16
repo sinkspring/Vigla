@@ -209,7 +209,7 @@ function sortValueOf(column, columnDefs, attributes) {
  * @param {Array<{metric: string, n?: number}>} options.columns - Metrics to show, in order
  *   `n` is the cohort window in days and defaults to 0. e.g. `[{ metric: "spend" }, { metric: "roas", n: 7 }]`
  * @param {Array<string>} [options.fields] - DailyRow fields the dataset has; columns whose source fields are all absent are hidden (ADR-006). Omit to show every requested column.
- * @param {string | Temporal.PlainDate} options.asOf - Last day the upload's revenue covers
+ * @param {string | Temporal.PlainDate | Object<string, string>} options.asOf - Last day the upload's revenue covers, per network or for all rows
  * @param {Object} [options.filters] - Passed to filterRows
  * @param {{column: string, direction?: "asc" | "desc"}} [options.sort] - Column key, e.g. "spend" or "roasD7", an attribute name, or "label" to sort by row name; the total row is never sorted
  * @returns {{columns: Array<{key: string, label: string}>, rows: Array<{key: string, label: string, attributes: Object, cells: Object}>, total: {key: string, label: string, attributes: Object, cells: Object}}}

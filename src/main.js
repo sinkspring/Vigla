@@ -1,13 +1,14 @@
 import "./styles.css";
 import { Temporal } from "@js-temporal/polyfill";
 import { fetchJson } from "./data/http.js";
+import { SOURCES } from "./data/mappings.js";
 import {
   deleteAnnotation,
   listAnnotations,
   removeCorruptedAnnotations,
   saveAnnotation,
 } from "./data/storage.js";
-import { importCsv, mergeRows } from "./domain/import.js";
+import { importCsvParts, mergeRows } from "./domain/import.js";
 import { networkOf } from "./domain/metrics.js";
 import { currentSort, defaultView, nextSort } from "./state/view.js";
 import { failed, initialLoad, loaded, startLoading } from "./state/load.js";
@@ -31,6 +32,7 @@ let state = {
   annotationsCorrupted: stored.corrupted,
   editingId: null,
   formOpen: false,
+  parsing: false,
   uploadReport: null,
 };
 
@@ -39,10 +41,32 @@ const networkSelect = document.querySelector("#networkFilter");
 const fromInput = document.querySelector("#fromDate");
 const toInput = document.querySelector("#toDate");
 const searchInput = document.querySelector("#nameSearch");
+const csvSource = document.querySelector("#csvSource");
+const exportDateInput = document.querySelector("#exportDate");
 const csvInput = document.querySelector("#csvFile");
 const listControls = document.querySelectorAll('[data-screen="list"]');
 
 searchInput.value = state.view.search;
+csvSource.replaceChildren(
+  ...SOURCES.map((source) => new Option(source.label, source.value)),
+);
+
+let exportDateEdited = false;
+
+/** Sets the export-date cap to today and its default when the manager has
+ * not chosen another date. Keeps a chosen date across uploads.
+ */
+function refreshDefaultExportDate() {
+  const today = Temporal.Now.plainDateISO().toString();
+  exportDateInput.max = today;
+  if (!exportDateEdited) exportDateInput.value = today;
+}
+
+refreshDefaultExportDate();
+exportDateInput.addEventListener("input", () => {
+  exportDateEdited = true;
+});
+exportDateInput.addEventListener("focus", refreshDefaultExportDate);
 
 networkSelect.addEventListener("change", (event) => {
   const { value } = event.target;
@@ -67,7 +91,10 @@ searchInput.addEventListener("input", (event) => {
 
 csvInput.addEventListener("change", (event) => {
   const file = event.target.files[0];
-  if (file) uploadCsv(file);
+  if (file) {
+    refreshDefaultExportDate();
+    uploadCsv(file, csvSource.value, exportDateInput.value);
+  }
 });
 
 /** Shows the list's filter controls only when the list is on screen with data,
@@ -85,7 +112,8 @@ function renderScreen() {
  * the date inputs' limits and the filter values.
  */
 function fillControls() {
-  state.view.filters.to = state.asOf;
+  const latest = latestAsOf(state.asOf);
+  state.view.filters.to = latest;
 
   const networks = [
     ...new Set(state.rows.map((r) => networkOf(r.campaignId))),
@@ -95,8 +123,8 @@ function fillControls() {
     ...networks.map((n) => new Option(n)),
   );
 
-  fromInput.max = state.asOf;
-  toInput.max = state.asOf;
+  fromInput.max = latest ?? "";
+  toInput.max = latest ?? "";
 
   const selectedNetwork = state.view.filters.networks[0] ?? "";
   if (selectedNetwork && !networks.includes(selectedNetwork)) {
@@ -121,7 +149,10 @@ function loadSample() {
 
   fetchJson("/data/sample.json").then((data) => {
     try {
-      state = loaded(state, data);
+      state = loaded(state, {
+        ...data,
+        asOf: asOfForRows(data.rows, data.asOf),
+      });
       fillControls();
       renderScreen();
     } catch (error) {
@@ -139,6 +170,25 @@ function latestDate(first, second) {
     Temporal.PlainDate.from(second),
   );
   return comparison >= 0 ? first : second;
+}
+
+/** Export dates for every network present in these rows. */
+function asOfForRows(rows, exportDate) {
+  return Object.fromEntries(
+    [...new Set(rows.map((r) => networkOf(r.campaignId)))].map((network) => [
+      network,
+      exportDate,
+    ]),
+  );
+}
+
+/** The latest YYYY-MM-DD among the per-network export dates, or null. */
+function latestAsOf(asOf) {
+  let latest = null;
+  for (const date of Object.values(asOf ?? {})) {
+    latest = latestDate(latest, date);
+  }
+  return latest;
 }
 
 /** The fields of both datasets, keeping the first dataset's order. */
@@ -170,22 +220,58 @@ function mergeCampaigns(current, incoming) {
   return [...byId.values()];
 }
 
+/** Lets the browser paint and answer input between import parts. */
+function nextTask() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/** Moves focus to the upload report heading so a screen reader announces it. */
+function focusUploadReport() {
+  table.querySelector(".upload-report h2")?.focus();
+}
+
 /** Keeps the loaded data and status, and shows a file-level upload problem. */
 function showUploadFailure(previous, problems, notes = []) {
   state = {
     ...previous,
+    parsing: false,
     uploadReport: { ok: false, problems, notes },
   };
   renderScreen();
+  focusUploadReport();
 }
 
 /** Reads the chosen CSV file, imports it and merges it into the current data.
  * The first upload replaces the sample; later ones merge by row key. A
- * file-level problem keeps the current data and shows the problem.
+ * file-level problem keeps the current data and shows the problem. A file over
+ * the part cap is parsed in parts with a yield between them.
  */
-async function uploadCsv(file) {
+async function uploadCsv(file, source, exportDate) {
   const previous = state;
-  state = startLoading(state);
+  if (!exportDate) {
+    showUploadFailure(previous, [
+      { line: null, field: null, reason: "Enter the day the export was made." },
+    ]);
+    csvInput.value = "";
+    return;
+  }
+  if (
+    Temporal.PlainDate.compare(
+      Temporal.PlainDate.from(exportDate),
+      Temporal.Now.plainDateISO(),
+    ) > 0
+  ) {
+    showUploadFailure(previous, [
+      {
+        line: null,
+        field: null,
+        reason: "The day the export was made cannot be in the future.",
+      },
+    ]);
+    csvInput.value = "";
+    return;
+  }
+  state = { ...startLoading(state), parsing: false };
   renderScreen();
 
   try {
@@ -199,9 +285,40 @@ async function uploadCsv(file) {
       return;
     }
 
-    const result = importCsv(text);
+    state = { ...state, parsing: true };
+    renderScreen();
+    await nextTask();
+
+    const steps = importCsvParts(text, { source });
+    let step = steps.next();
+    while (!step.done) {
+      if (step.value.part > 1) await nextTask();
+      step = steps.next();
+    }
+    const result = step.value;
+
     if (!result.ok) {
       showUploadFailure(previous, result.problems, result.notes);
+      return;
+    }
+    if (
+      result.dataset.asOf !== null &&
+      Temporal.PlainDate.compare(
+        Temporal.PlainDate.from(exportDate),
+        Temporal.PlainDate.from(result.dataset.asOf),
+      ) < 0
+    ) {
+      showUploadFailure(
+        previous,
+        [
+          {
+            line: null,
+            field: null,
+            reason: `The day the export was made is before the latest date in the file (${result.dataset.asOf}).`,
+          },
+        ],
+        result.report.notes,
+      );
       return;
     }
 
@@ -213,6 +330,7 @@ async function uploadCsv(file) {
     if (result.dataset.rows.length === 0) {
       state = { ...previous, uploadReport };
       renderScreen();
+      focusUploadReport();
       return;
     }
 
@@ -229,24 +347,25 @@ async function uploadCsv(file) {
       fromSample ? [] : (previous.fields ?? []),
       result.dataset.fields,
     );
+    const incomingAsOf = asOfForRows(result.dataset.rows, exportDate);
     state.view.filters.from = earliestDate(rows);
     state = {
       ...loaded(state, {
         rows,
         campaigns,
-        asOf: latestDate(
-          fromSample ? null : previous.asOf,
-          result.dataset.asOf,
-        ),
+        asOf: fromSample ? incomingAsOf : { ...previous.asOf, ...incomingAsOf },
         fields,
       }),
       source: "upload",
+      parsing: false,
       uploadReport,
     };
     fillControls();
     renderScreen();
+    focusUploadReport();
   } finally {
     csvInput.value = "";
+    refreshDefaultExportDate();
   }
 }
 

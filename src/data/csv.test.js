@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseCsv, parseCsvInfo } from "./csv.js";
+import { parseCsv, parseCsvInfo, splitCsv } from "./csv.js";
 
 /** The fields of the record at `index`, parsed from `text`. */
 function fieldsAt(text, index = 0) {
@@ -317,5 +317,60 @@ describe("parseCsvInfo", () => {
   test("reports the opening line of an unterminated quote, or null", () => {
     expect(parseCsvInfo('a,b\n"x,1\n2,3').quoteLine).toBe(2);
     expect(parseCsvInfo('a,b\n"x\ny",2').quoteLine).toBeNull();
+  });
+});
+
+describe("splitCsv", () => {
+  test("splits at record boundaries and repeats the header in each part", () => {
+    const text = "a,b\n1,x\n2,y\n3,z\n";
+    const parts = [...splitCsv(text, 8)];
+
+    expect(parts.map((part) => part.text)).toEqual([
+      "a,b\n1,x\n",
+      "a,b\n2,y\n",
+      "a,b\n3,z\n",
+    ]);
+    expect(parts.map((part) => part.lineOffset)).toEqual([0, 1, 2]);
+  });
+
+  test("a line break inside quotes stays in its record", () => {
+    const text = 'a,b\n"x\ny",2\n3,4\n';
+    const parts = [...splitCsv(text, 10)];
+    const records = parts.flatMap((part) =>
+      parseCsv(part.text).records.map((record) => ({
+        line: record.line + part.lineOffset,
+        fields: record.fields,
+      })),
+    );
+
+    expect(parts).toHaveLength(2);
+    expect(records).toEqual([
+      { line: 2, fields: { a: "x\ny", b: "2" } },
+      { line: 4, fields: { a: "3", b: "4" } },
+    ]);
+  });
+
+  test("Infinity yields the whole text unchanged", () => {
+    const text = "a,b\n1,2\n";
+    expect([...splitCsv(text, Infinity)]).toEqual([{ text, lineOffset: 0 }]);
+  });
+
+  test("a quoted line break in the header keeps original record line numbers", () => {
+    const text =
+      'date,campaignId,spend,installs,"my\nnote"\n2026-10-21,applovin:1,10,2,a\n2026-10-22,applovin:1,10,2,b\n';
+    const parts = [...splitCsv(text, 90)];
+    const records = parts.flatMap((part) =>
+      parseCsv(part.text).records.map((record) => ({
+        line: record.line + part.lineOffset,
+        fields: record.fields,
+      })),
+    );
+
+    expect(parts.length).toBeGreaterThan(1);
+    expect(records.map((record) => record.line)).toEqual([3, 4]);
+    expect(records.map((record) => record.fields.date)).toEqual([
+      "2026-10-21",
+      "2026-10-22",
+    ]);
   });
 });

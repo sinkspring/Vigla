@@ -1,7 +1,11 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { parseCsvInfo } from "../data/csv.js";
+import { parseCsvInfo, splitCsv } from "../data/csv.js";
+import { HEADER_MAPPINGS } from "../data/mappings.js";
 import { parseRow } from "./row.js";
 import { networkOf } from "./metrics.js";
+
+/** Source value whose file uses Vigla's canonical headers with no prefixing. */
+const CANONICAL_SOURCE = "vigla";
 
 /** Columns a file must have to produce a dataset (docs/domain.md, section 2). */
 const REQUIRED_FIELDS = ["date", "campaignId", "spend", "installs"];
@@ -30,9 +34,16 @@ const COHORT_PREFIXES = {
 
 const DECIMAL_COMMA = /^-?\d+,\d{1,2}$/;
 
+/** Whether a source is Vigla names or one of the mapped networks. */
+function isKnownSource(source) {
+  return source === CANONICAL_SOURCE || Object.hasOwn(HEADER_MAPPINGS, source);
+}
+
 /** Maps a header cell to its canonical field name, or null when unknown. */
-function canonicalFieldOf(header) {
+function canonicalFieldOf(header, source) {
   const key = header.trim().toLowerCase();
+  const mapped = HEADER_MAPPINGS[source]?.[key];
+  if (mapped) return mapped;
   if (FIXED_HEADERS.has(key)) return FIXED_HEADERS.get(key);
   const match = COHORT_HEADER.exec(key);
   if (match) {
@@ -43,12 +54,12 @@ function canonicalFieldOf(header) {
 }
 
 /** Reads canonical columns, file-level header problems and notes for unknown columns. */
-function readHeader(headers) {
+function readHeader(headers, source) {
   const columns = new Map();
   const problems = [];
   const notes = [];
   for (const header of headers) {
-    const field = canonicalFieldOf(header);
+    const field = canonicalFieldOf(header, source);
     if (!field) {
       if (header.trim() !== "") {
         notes.push(`Ignored unknown column "${header}"`);
@@ -69,8 +80,10 @@ function readHeader(headers) {
   return { columns, problems, notes };
 }
 
-/** Builds the canonical record for parseRow; converts decimal commas in `;` files. */
-function canonicalRecord(record, columns, delimiter) {
+/** Builds the canonical record for parseRow; converts decimal commas in `;` files
+ * and prefixes a bare campaign id with the selected network.
+ */
+function canonicalRecord(record, columns, delimiter, network) {
   const result = {};
   for (const [field, header] of columns) {
     if (field === "campaignName") continue;
@@ -78,6 +91,14 @@ function canonicalRecord(record, columns, delimiter) {
     if (delimiter === ";") {
       const trimmed = value.trim();
       if (DECIMAL_COMMA.test(trimmed)) value = trimmed.replace(",", ".");
+    }
+    if (
+      field === "campaignId" &&
+      network !== null &&
+      value.trim() !== "" &&
+      !value.includes(":")
+    ) {
+      value = `${network}:${value.trim()}`;
     }
     result[field] = value;
   }
@@ -89,18 +110,35 @@ function rowKey(row) {
   return JSON.stringify([row.date, row.campaignId, row.country]);
 }
 
+/** Character cap for one imported part of a large file. */
+const PART_LENGTH = 1_000_000;
+
 /**
- * Runs the CSV parser and parseRow over one file (ADR-026, open questions 1–5).
- * A file-level problem returns `{ ok: false, problems, notes }` and no dataset;
- * otherwise the dataset has the latest accepted date as `asOf`, the DailyRow
- * fields present in the header, campaigns from campaignName when present, and
- * accepted rows. Rows with problems and duplicate keys are rejected in the
- * report; blank lines are skipped and counted in notes.
+ * Runs the import part by part. Yields `{ part }` before each part is read,
+ * so the caller can let the page paint and answer input between parts; the
+ * return value is the same result as importCsv over the whole file (open
+ * questions 1–5). A file-level problem returns
+ * `{ ok: false, problems, notes }` and no dataset; otherwise the dataset has
+ * the latest accepted date as `asOf`, the DailyRow fields present in the
+ * header, campaigns from campaignName when present, and accepted rows. Rows
+ * with problems and duplicate keys are rejected in the report; blank lines are
+ * skipped and counted in notes.
  *
  * @param {string} text - the whole CSV file
- * @returns {{ ok: true, dataset: { asOf: string | null, fields: string[], campaigns: Array<Object>, rows: Array<Object> }, report: { accepted: number, rejected: Array<Object>, notes: string[] } } | { ok: false, problems: Array<Object>, notes: string[] }}
+ * @param {{ source?: string, maxLength?: number }} [options] - source selector value and part cap
+ * @returns {Generator<{ part: number }, Object, void>} Yields part numbers; returns the import result
  */
-export function importCsv(text) {
+export function* importCsvParts(
+  text,
+  { source = CANONICAL_SOURCE, maxLength = PART_LENGTH } = {},
+) {
+  if (!isKnownSource(source)) {
+    return {
+      ok: false,
+      problems: [{ line: null, field: "source", reason: "unknown network" }],
+      notes: [],
+    };
+  }
   if (text.trim() === "") {
     return {
       ok: false,
@@ -108,88 +146,129 @@ export function importCsv(text) {
       notes: [],
     };
   }
-  const { headers, records, delimiter, quoteLine } = parseCsvInfo(text);
-  const { columns, problems, notes } = readHeader(headers);
-  if (quoteLine !== null) {
-    notes.unshift(`Unterminated quote starting on line ${quoteLine}`);
-  }
-  if (problems.length > 0) return { ok: false, problems, notes };
 
+  const network = source === CANONICAL_SOURCE ? null : source;
   const rows = [];
   const rejected = [];
   const campaigns = [];
+  const notes = [];
   const firstLineByKey = new Map();
   const namesById = new Map();
-  const nameHeader = columns.get("campaignName");
+  let columns = null;
+  let delimiter = null;
+  let nameHeader;
+  let fields = null;
   let blankLines = 0;
   let dataRecords = 0;
   let asOf = null;
   let asOfDate = null;
+  let partNumber = 0;
 
-  for (const record of records) {
-    if (Object.values(record.fields).every((value) => value.trim() === "")) {
-      blankLines++;
-      continue;
+  for (const part of splitCsv(text, maxLength)) {
+    partNumber++;
+    yield { part: partNumber };
+
+    const parsed = parseCsvInfo(part.text);
+    if (parsed.quoteLine !== null) {
+      notes.unshift(
+        `Unterminated quote starting on line ${parsed.quoteLine + part.lineOffset}`,
+      );
     }
-    dataRecords++;
-    const parsed = parseRow(
-      canonicalRecord(record, columns, delimiter),
-      record.line,
-    );
-    if (!parsed.ok) {
-      rejected.push({ line: record.line, problems: parsed.problems });
-      continue;
+    if (columns === null) {
+      const header = readHeader(parsed.headers, source);
+      notes.push(...header.notes);
+      if (header.problems.length > 0) {
+        return { ok: false, problems: header.problems, notes };
+      }
+      columns = header.columns;
+      delimiter = parsed.delimiter;
+      nameHeader = columns.get("campaignName");
+      fields = [...columns.keys()].filter((field) => field !== "campaignName");
     }
-    const row = parsed.row;
-    const key = rowKey(row);
-    if (firstLineByKey.has(key)) {
-      const reason = `duplicate of line ${firstLineByKey.get(key)}`;
-      rejected.push({
-        line: record.line,
-        problems: [{ line: record.line, field: null, reason }],
-      });
-      continue;
-    }
-    firstLineByKey.set(key, record.line);
-    rows.push(row);
-    const date = Temporal.PlainDate.from(row.date);
-    if (asOfDate === null || Temporal.PlainDate.compare(date, asOfDate) > 0) {
-      asOf = row.date;
-      asOfDate = date;
-    }
-    if (nameHeader !== undefined) {
-      const name = record.fields[nameHeader].trim();
-      if (name !== "") {
-        const existing = namesById.get(row.campaignId);
-        if (!existing) {
-          namesById.set(row.campaignId, { name });
-          campaigns.push({
-            id: row.campaignId,
-            name,
-            network: networkOf(row.campaignId),
-          });
-        } else if (existing.name !== name) {
-          notes.push(
-            `Campaign ${row.campaignId} has another name "${name}" on line ${record.line}; keeping "${existing.name}"`,
-          );
+
+    for (const record of parsed.records) {
+      const line = record.line + part.lineOffset;
+      if (Object.values(record.fields).every((value) => value.trim() === "")) {
+        blankLines++;
+        continue;
+      }
+      dataRecords++;
+      const parsedRow = parseRow(
+        canonicalRecord(record, columns, delimiter, network),
+        line,
+      );
+      if (!parsedRow.ok) {
+        rejected.push({ line, problems: parsedRow.problems });
+        continue;
+      }
+      const row = parsedRow.row;
+      const key = rowKey(row);
+      if (firstLineByKey.has(key)) {
+        const reason = `duplicate of line ${firstLineByKey.get(key)}`;
+        rejected.push({
+          line,
+          problems: [{ line, field: null, reason }],
+        });
+        continue;
+      }
+      firstLineByKey.set(key, line);
+      rows.push(row);
+      const date = Temporal.PlainDate.from(row.date);
+      if (asOfDate === null || Temporal.PlainDate.compare(date, asOfDate) > 0) {
+        asOf = row.date;
+        asOfDate = date;
+      }
+      if (nameHeader !== undefined) {
+        const name = record.fields[nameHeader].trim();
+        if (name !== "") {
+          const existing = namesById.get(row.campaignId);
+          if (!existing) {
+            namesById.set(row.campaignId, { name });
+            campaigns.push({
+              id: row.campaignId,
+              name,
+              network: networkOf(row.campaignId),
+            });
+          } else if (existing.name !== name) {
+            notes.push(
+              `Campaign ${row.campaignId} has another name "${name}" on line ${line}; keeping "${existing.name}"`,
+            );
+          }
         }
       }
     }
   }
+
   if (blankLines > 0) {
     notes.push(
       `${blankLines} blank ${blankLines === 1 ? "line" : "lines"} skipped`,
     );
   }
   if (dataRecords === 0) notes.push("no data rows");
-  const fields = [...columns.keys()].filter(
-    (field) => field !== "campaignName",
-  );
   return {
     ok: true,
     dataset: { asOf, fields, campaigns, rows },
     report: { accepted: rows.length, rejected, notes },
   };
+}
+
+/**
+ * Runs the CSV parser and parseRow over one file (open questions 1–5).
+ * A file-level problem returns `{ ok: false, problems, notes }` and no dataset;
+ * otherwise the dataset has the latest accepted date as `asOf`, the DailyRow
+ * fields present in the header, campaigns from campaignName when present, and
+ * accepted rows. Rows with problems and duplicate keys are rejected in the
+ * report; blank lines are skipped and counted in notes.
+ *
+ * @param {string} text - the whole CSV file
+ * @param {{ source?: string }} [options] - source selector value
+ * @returns {{ ok: true, dataset: { asOf: string | null, fields: string[], campaigns: Array<Object>, rows: Array<Object> }, report: { accepted: number, rejected: Array<Object>, notes: string[] } } | { ok: false, problems: Array<Object>, notes: string[] }}
+ */
+export function importCsv(text, options = {}) {
+  const steps = importCsvParts(text, { ...options, maxLength: Infinity });
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
 }
 
 /**

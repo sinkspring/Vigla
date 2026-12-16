@@ -88,7 +88,19 @@ search {
   color: inherit;
 }
 
-.upload input[type="file"]:focus-visible {
+.upload select,
+.upload input[type="date"] {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--ink-color-draft);
+  padding-block: 3px;
+  padding-inline: 6px;
+}
+
+.upload input[type="file"]:focus-visible,
+.upload select:focus-visible,
+.upload input[type="date"]:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 4px;
 }

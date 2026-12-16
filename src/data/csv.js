@@ -68,7 +68,7 @@ function fieldsOf(headers, cells) {
 
 /**
  * Splits CSV text into a header, records, the delimiter found in the header and
- * the opening line of an unterminated quote (ADR-025).
+ * the opening line of an unterminated quote.
  *
  * A four-state machine reads the file one character at a time: at the start of
  * a field, inside an unquoted field, inside a quoted field, and just after a
@@ -183,7 +183,7 @@ export function parseCsvInfo(text) {
 }
 
 /**
- * Splits CSV text into a header and records, per ADR-025.
+ * Splits CSV text into a header and records.
  *
  * @param {string} text - the whole file
  * @returns {{ headers: string[], records: { line: number, fields: Object<string, string> }[] }}
@@ -191,4 +191,128 @@ export function parseCsvInfo(text) {
 export function parseCsv(text) {
   const { headers, records } = parseCsvInfo(text);
   return { headers, records };
+}
+
+/**
+ * Yields records of normalized CSV text as offsets into the text and the line
+ * each starts on. A newline inside a quoted field does not end a record; the
+ * quote rules are those of parseCsvInfo.
+ *
+ * @param {string} source - CSV text with LF line endings and no BOM
+ * @param {string} delimiter - `,` or `;`
+ * @returns {Generator<{ start: number, end: number, line: number }>}
+ */
+function* recordSpans(source, delimiter) {
+  let state = "start";
+  let line = 1;
+  let recordStart = 0;
+  let recordLine = 1;
+
+  for (let index = 0; index < source.length; index++) {
+    const char = source[index];
+    if (char === "\n") {
+      if (state === "quoted") {
+        line++;
+        continue;
+      }
+      yield { start: recordStart, end: index, line: recordLine };
+      line++;
+      recordLine = line;
+      recordStart = index + 1;
+      state = "start";
+      continue;
+    }
+
+    switch (state) {
+      case "start":
+        if (char === '"') state = "quoted";
+        else if (char !== delimiter && char !== " ") state = "unquoted";
+        break;
+      case "unquoted":
+        if (char === delimiter) state = "start";
+        break;
+      case "quoted":
+        if (char === '"') state = "afterQuote";
+        break;
+      case "afterQuote":
+        if (char === '"') state = "quoted";
+        else if (char === delimiter) state = "start";
+        else state = "unquoted";
+        break;
+    }
+  }
+
+  if (source.length > recordStart) {
+    yield { start: recordStart, end: source.length, line: recordLine };
+  }
+}
+
+/**
+ * Splits a large CSV file into parts at record boundaries. Every
+ * part repeats the header and is at most `maxLength` characters unless a
+ * single record is longer. Yields `{ text, lineOffset }`; adding
+ * `lineOffset` to a record line parsed from the part gives its line in the
+ * original file. Passing `Infinity` yields the whole text unchanged.
+ *
+ * @param {string} text - the whole file
+ * @param {number} [maxLength] - character cap per part
+ * @returns {Generator<{ text: string, lineOffset: number }>}
+ */
+export function* splitCsv(text, maxLength = Infinity) {
+  if (maxLength === Infinity) {
+    yield { text, lineOffset: 0 };
+    return;
+  }
+
+  const source = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  if (source === "") {
+    yield { text: "", lineOffset: 0 };
+    return;
+  }
+
+  const spans = recordSpans(source, delimiterOf(source));
+  const header = spans.next();
+  if (header.done) {
+    yield { text: source, lineOffset: 0 };
+    return;
+  }
+
+  const headerText = source.slice(header.value.start, header.value.end);
+  const headerLines = 1 + (headerText.match(/\n/g)?.length ?? 0);
+  if (header.value.end === source.length) {
+    yield { text: source, lineOffset: 0 };
+    return;
+  }
+
+  let partStart = null;
+  let partLine = null;
+  let hasRecords = false;
+
+  for (const span of spans) {
+    hasRecords = true;
+    if (partStart === null) {
+      partStart = span.start;
+      partLine = span.line;
+      continue;
+    }
+    const recordEnd = span.end < source.length ? span.end + 1 : span.end;
+    const partLength = headerText.length + 1 + (recordEnd - partStart);
+    if (partLength > maxLength) {
+      yield {
+        text: `${headerText}\n${source.slice(partStart, span.start)}`,
+        lineOffset: partLine - (headerLines + 1),
+      };
+      partStart = span.start;
+      partLine = span.line;
+    }
+  }
+
+  if (hasRecords) {
+    yield {
+      text: `${headerText}\n${source.slice(partStart)}`,
+      lineOffset: partLine - (headerLines + 1),
+    };
+  } else {
+    yield { text: source, lineOffset: 0 };
+  }
 }

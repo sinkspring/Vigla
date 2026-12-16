@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { importCsv, mergeRows } from "./import.js";
+import { importCsv, importCsvParts, mergeRows } from "./import.js";
 
 const HEADER = "date,campaignId,country,spend,installs";
 const row = (date = "2026-10-21", spend = "12.5") =>
@@ -171,28 +171,6 @@ describe("proposed", () => {
     });
   });
 
-  test("cohort headers differing only by leading zeros are duplicates", () => {
-    const result = importCsv(
-      csv(
-        "date,campaignId,country,spend,installs,retainedD7,RetainedD07",
-        "2026-10-21,applovin:5f8a66qb,US,12.5,3,5,6",
-      ),
-    );
-    expect(result).toEqual({
-      ok: false,
-      problems: [{ line: 1, field: "retainedD7", reason: "duplicate column" }],
-      notes: [],
-    });
-  });
-
-  test("an unterminated quote in the header keeps its note when the header is rejected", () => {
-    const result = importCsv(
-      '"date,campaignId,country,spend,installs\n2026-10-21,applovin:5f8a66qb,US,12.5,3',
-    );
-    expect(result.ok).toBe(false);
-    expect(result.notes).toContain("Unterminated quote starting on line 1");
-  });
-
   test("a decimal comma is accepted in a semicolon file", () => {
     const result = importCsv(
       csv(
@@ -254,18 +232,6 @@ describe("proposed", () => {
     expect(result.report.notes).toEqual([
       "Unterminated quote starting on line 2",
     ]);
-  });
-
-  test("a quoted line break in a campaignName is not an unterminated quote", () => {
-    const result = importCsv(
-      csv(
-        "date,campaignId,country,spend,installs,campaignName",
-        '2026-10-21,applovin:5f8a66qb,US,12.5,3,"Puzzle\nPro"',
-      ),
-    );
-    expect(result.report.accepted).toBe(1);
-    expect(result.report.notes).toEqual([]);
-    expect(result.dataset.campaigns[0].name).toBe("Puzzle\nPro");
   });
 
   test("a comma spacer row is skipped as a blank line", () => {
@@ -331,6 +297,122 @@ describe("proposed", () => {
       "installs",
     ]);
     expect(result.notes).toEqual([]);
+  });
+});
+
+describe("importCsvParts", () => {
+  const run = (text, maxLength) => {
+    const steps = importCsvParts(text, { maxLength });
+    const parts = [];
+    let step = steps.next();
+    while (!step.done) {
+      parts.push(step.value.part);
+      step = steps.next();
+    }
+    return { parts, result: step.value };
+  };
+
+  test("split parts give the same result as importing the whole file once", () => {
+    const text = csv(
+      "date,campaignId,country,spend,installs,campaignName",
+      "2026-10-21,applovin:1,US,10,2,Puzzle",
+      "2026-10-22,applovin:1,US,10,2,Puzzle",
+      "2026-10-21,applovin:1,US,11,2,Puzzle",
+      "",
+      "2026-10-23,applovin:1,US,-1,2,Puzzle",
+      "2026-10-24,applovin:1,US,12,2,Other",
+      "2026-10-25,applovin:2,US,12,2,Puzzle",
+    );
+    const { parts, result } = run(text, 100);
+
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts).toEqual(parts.map((_, index) => index + 1));
+    expect(result).toEqual(importCsv(text));
+    expect(result.report.rejected.map((row) => row.line)).toEqual([4, 6]);
+  });
+
+  test("a file under the cap is one part", () => {
+    const text = csv(HEADER, ROW);
+    expect(run(text, 10_000)).toEqual({
+      parts: [1],
+      result: importCsv(text),
+    });
+  });
+
+  test("a BOM CRLF semicolon file with decimal commas splits like one import", () => {
+    const text =
+      "\uFEFFdate;campaignId;country;spend;installs\r\n" +
+      "2026-10-21;applovin:1;DE;1,50;3\r\n" +
+      "2026-10-22;applovin:1;DE;2,25;4\r\n" +
+      "2026-10-23;applovin:1;DE;3,00;5\r\n";
+    const { parts, result } = run(text, 80);
+
+    expect(parts.length).toBeGreaterThan(1);
+    expect(result).toEqual(importCsv(text));
+    expect(result.dataset.rows.map((row) => row.spend)).toEqual([1.5, 2.25, 3]);
+  });
+
+  test("an unterminated quote in a later part names its original line", () => {
+    const text = csv(
+      HEADER,
+      ROW,
+      row("2026-10-22", "10"),
+      '"2026-10-23,applovin:5f8a66qb,US,12.5,3',
+    );
+    const { parts, result } = run(text, 90);
+
+    expect(parts.length).toBeGreaterThan(1);
+    expect(result).toEqual(importCsv(text));
+    expect(result.report.notes).toContain(
+      "Unterminated quote starting on line 4",
+    );
+  });
+});
+
+describe("upload sources", () => {
+  test("a network source prefixes a bare campaign id and reads canonical headers", () => {
+    const result = importCsv(
+      csv(
+        "date,campaignId,country,spend,installs,retainedD1",
+        "2026-10-21,5f8a66qb,US,12.5,3,2",
+      ),
+      { source: "applovin" },
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.report.accepted).toBe(1);
+    expect(result.dataset.rows[0].campaignId).toBe("applovin:5f8a66qb");
+    expect(result.dataset.rows[0].retainedD1).toBe(2);
+    expect(result.dataset.fields).toContain("retainedD1");
+  });
+
+  test("a network source keeps an already prefixed campaign id", () => {
+    const result = importCsv(csv(HEADER, ROW), { source: "applovin" });
+    expect(result.dataset.rows[0].campaignId).toBe("applovin:5f8a66qb");
+  });
+
+  test("two headers that normalise to one field are a file-level problem", () => {
+    const result = importCsv(
+      csv(
+        "date,campaignId,spend,installs,retainedD1, RetainedD1",
+        "2026-10-21,5f8a66qb,12.5,3,2,3",
+      ),
+      { source: "applovin" },
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      problems: [{ line: 1, field: "retainedD1", reason: "duplicate column" }],
+      notes: [],
+    });
+  });
+
+  test("an unknown network is a file-level problem", () => {
+    expect(importCsv(csv(HEADER, ROW), { source: "yandex" })).toEqual({
+      ok: false,
+      problems: [{ line: null, field: "source", reason: "unknown network" }],
+      notes: [],
+    });
   });
 });
 

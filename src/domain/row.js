@@ -102,7 +102,7 @@ function parseField(field, text, kind, required) {
 
 /**
  * Turns one record of strings into a typed DailyRow, or into a list of every
- * problem found (ADR-026). Cells are trimmed; an empty or absent optional field
+ * problem found. Cells are trimmed; an empty or absent optional field
  * becomes null (ADR-006). Unknown columns are ignored. Cohort fields are read
  * by their `retainedD{n}`, `payersD{n}`, `iapRevD{n}`, `adRevD{n}` and `revD{n}`
  * names (docs/domain.md, section 2).

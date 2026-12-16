@@ -44,7 +44,7 @@ function startLoading(state) {
  * (the sample) clears fields from an earlier upload.
  *
  * @param {Object} state - App state
- * @param {{rows: Array<Object>, campaigns: Array<Object>, asOf: string, fields?: Array<string>}} data
+ * @param {{rows: Array<Object>, campaigns: Array<Object>, asOf: Object<string, string> | string, fields?: Array<string>}} data
  * @returns {Object} A new state
  */
 function loaded(state, { rows, campaigns, asOf, fields = null }) {

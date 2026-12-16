@@ -1,3 +1,6 @@
+/** Maximum rejected rows listed in the upload report. */
+const REJECTED_ROWS_SHOWN = 100;
+
 /** One problem as text: the field is named unless the reason already names it. */
 function problemText({ field, reason }) {
   return field && !reason.includes(field) ? `${field}: ${reason}` : reason;
@@ -48,6 +51,7 @@ export function renderUploadReport(report) {
 
   const title = heading("h2", "Upload report");
   title.id = "upload-report-heading";
+  title.tabIndex = -1;
   section.append(title);
 
   if (!report.ok) {
@@ -74,12 +78,20 @@ export function renderUploadReport(report) {
     section.append(
       heading("h3", "Rejected rows"),
       textList(
-        report.rejected.map(
-          ({ line, problems }) =>
-            `Line ${line}: ${problems.map(problemText).join("; ")}`,
-        ),
+        report.rejected
+          .slice(0, REJECTED_ROWS_SHOWN)
+          .map(
+            ({ line, problems }) =>
+              `Line ${line}: ${problems.map(problemText).join("; ")}`,
+          ),
       ),
     );
+    const hidden = report.rejected.length - REJECTED_ROWS_SHOWN;
+    if (hidden > 0) {
+      const more = document.createElement("p");
+      more.textContent = `${hidden} more rejected ${hidden === 1 ? "row" : "rows"} not shown.`;
+      section.append(more);
+    }
   }
 
   if (report.campaigns.length > 0) {

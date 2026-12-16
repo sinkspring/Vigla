@@ -312,11 +312,16 @@ function renderList(state, root) {
  *
  * @param {{status: string, error: string | null}} load - `state.load`
  * @param {HTMLElement} root - Container the view goes into
+ * @param {boolean} [parsing] - Show "Parsing…" while an upload is parsed
  */
-function renderLoad(load, root) {
+function renderLoad(load, root, parsing = false) {
   const message = document.createElement("p");
   message.textContent =
-    load.status === "failed" ? load.error : LOAD_TEXT[load.status];
+    load.status === "failed"
+      ? load.error
+      : parsing
+        ? "Parsing…"
+        : LOAD_TEXT[load.status];
 
   const view = document.createElement("div");
   view.className = "load-view";
@@ -345,7 +350,8 @@ function renderLoad(load, root) {
  */
 export function render(state, root) {
   if (state.screen.name === "notFound") renderNotFound(root);
-  else if (state.load.status !== "loaded") renderLoad(state.load, root);
+  else if (state.load.status !== "loaded")
+    renderLoad(state.load, root, state.parsing);
   else if (state.screen.name === "campaign") renderCampaign(state, root);
   else renderList(state, root);
 }

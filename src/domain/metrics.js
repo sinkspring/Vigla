@@ -177,17 +177,34 @@ function matchesName(name, query) {
   return name.toLowerCase().includes(query.trim().toLowerCase());
 }
 
+/** Last day the export for a row's network covers. A plain date applies to
+ * every row (the sample and tests); a per-network map picks the row's network.
+ *
+ * @param {Object} row - One daily row
+ * @param {string | Temporal.PlainDate | Object<string, string>} asOf
+ * @returns {string | Temporal.PlainDate | null}
+ */
+function asOfForRow(row, asOf) {
+  if (typeof asOf === "string" || asOf instanceof Temporal.PlainDate) {
+    return asOf;
+  }
+  return asOf?.[networkOf(row.campaignId)] ?? null;
+}
+
 /** Sums one group of rows into slices, one per kind of metric input,
  * each with its own coverage (ADR-012).
  *
  * @param {Array<DailyRow>} rows - Rows of one group
  * @param {number} n - Cohort window in days, e.g. 7 for D7
- * @param {string | Temporal.PlainDate} asOf - Last day the upload's revenue covers
+ * @param {string | Temporal.PlainDate | Object<string, string>} asOf - Export date per network, or one date for all rows
  * @returns {Aggregate}
  */
 function aggregate(rows, n, asOf) {
   const totalSpend = sumBy(rows, "spend");
-  const mature = rows.filter((row) => isMature(row.date, n, asOf));
+  const mature = rows.filter((row) => {
+    const cutoff = asOfForRow(row, asOf);
+    return cutoff != null && isMature(row.date, n, cutoff);
+  });
 
   const totals = (passing) => {
     const spend = sumBy(passing, "spend");

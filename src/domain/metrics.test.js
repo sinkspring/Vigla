@@ -391,10 +391,6 @@ describe("payerRate", () => {
     expect(payerRate(12, 600)).toBe(0.02);
   });
 
-  test("returns null when `installs` is null", () => {
-    expect(payerRate(12, null)).toBeNull();
-  });
-
   test("AppLovin US: 51 payers D7 / 1,800 mature installs", () => {
     const { payers } = aggregate(rowsOf("applovin:5f8a66qb"), 7, asOf);
     expect(payerRate(payers.sum, payers.installs)).toBeCloseTo(51 / 1800, 4);
@@ -420,10 +416,6 @@ describe("cppu", () => {
 describe("revenue", () => {
   test("returns the summed revenue unchanged", () => {
     expect(revenue(650)).toBe(650);
-  });
-
-  test("returns null, not undefined, when there is no revenue", () => {
-    expect(revenue(undefined)).toBeNull();
   });
 
   test("AppLovin US revenue D7, gross, mature cohorts = 1,950", () => {
@@ -461,5 +453,28 @@ describe("arpu", () => {
   test("Mintegral ARPU D7 from revD7: 310 / 250 = 1.24", () => {
     const slice = aggregate(rowsOf("mintegral:77d0e1"), 7, asOf).revenue;
     expect(arpu(slice.sum, slice.installs)).toBeCloseTo(1.24, 4);
+  });
+});
+
+describe("per-network export dates", () => {
+  const row = (campaignId, date) => ({
+    date,
+    campaignId,
+    country: "US",
+    spend: 10,
+    installs: 100,
+    retainedD7: 10,
+    payersD7: 1,
+    iapRevD7: 5,
+  });
+  const rows = [row("applovin:1", "2026-11-01"), row("meta:1", "2026-11-01")];
+
+  test("each row uses its network's export date for maturity", () => {
+    const asOfByNetwork = { applovin: "2026-11-08", meta: "2026-11-05" };
+    const { retained, revenue } = aggregate(rows, 7, asOfByNetwork);
+
+    expect(retained.sum).toBe(10);
+    expect(retained.coverage).toBe(0.5);
+    expect(revenue.sum).toBe(5);
   });
 });

@@ -29,6 +29,12 @@ docs/private/
 # Vitest reports and artifacts
 .vitest/
 
+# Generated file for the large-file experiment
+large-upload.csv
+
+# Draft network mapping research
+mappingDraft.md
+
 # Personal agent setup
 CLAUDE.local.md
 opencode.json
