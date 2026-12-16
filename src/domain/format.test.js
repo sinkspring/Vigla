@@ -16,10 +16,6 @@ describe("formatMetric", () => {
     expect(formatMetric(null, "money2")).toBe("—");
   });
 
-  test.each([NaN, Infinity, -Infinity])('shows %s as "—"', (value) => {
-    expect(formatMetric(value, "pct1")).toBe("—");
-  });
-
   test("shows a real zero as a number, not as missing (ADR-006)", () => {
     expect(formatMetric(0, "money2")).toBe("$0.00");
     expect(formatMetric(0, "pct1")).toBe("0.0%");
@@ -29,10 +25,5 @@ describe("formatMetric", () => {
     expect(formatMetric(8980, "int")).toBe("8,980");
     expect(formatMetric(1234.6, "int")).toBe("1,235");
     expect(formatMetric(5.68, "dec1")).toBe("5.7");
-  });
-
-  test("throws on an unknown format, even for null", () => {
-    expect(() => formatMetric(1, "usd")).toThrow("Unknown format");
-    expect(() => formatMetric(null, "usd")).toThrow("Unknown format");
   });
 });

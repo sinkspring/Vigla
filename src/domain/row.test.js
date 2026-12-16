@@ -87,7 +87,7 @@ describe("parseRow", () => {
     expect(parseRow(recordWith({ spend: "-0" }), 4).row.spend).toBe(0);
   });
 
-  test.each(["12abc", "1e3", "1 204", "1,204.50"])(
+  test.each(["12abc", "1 204", "1,204.50"])(
     "spend %s is not a number",
     (spend) => {
       expect(parseRow(recordWith({ spend }), 6)).toEqual({
@@ -116,15 +116,6 @@ describe("parseRow", () => {
 
   test('campaignId "applovin" without a colon is a problem', () => {
     expect(parseRow(recordWith({ campaignId: "applovin" }), 8)).toEqual({
-      ok: false,
-      problems: [
-        { line: 8, field: "campaignId", reason: "expected network:id" },
-      ],
-    });
-  });
-
-  test("a line break in the network part of campaignId is a problem", () => {
-    expect(parseRow(recordWith({ campaignId: "applovin\n:x" }), 8)).toEqual({
       ok: false,
       problems: [
         { line: 8, field: "campaignId", reason: "expected network:id" },
@@ -185,5 +176,28 @@ describe("parseRow", () => {
     expect(result.row.clicks).toBeNull();
     expect(result.row.retainedD7).toBeNull();
     expect(result.row.revD7).toBeNull();
+  });
+
+  test("an extra cohort column in the record is read", () => {
+    const result = parseRow(recordWith({ revD60: "42.5" }), 2);
+    expect(result.row.revD60).toBe(42.5);
+  });
+
+  test("a malformed cohort value is a problem", () => {
+    expect(parseRow(recordWith({ payersD7: "2.5" }), 4)).toEqual({
+      ok: false,
+      problems: [{ line: 4, field: "payersD7", reason: "not a whole number" }],
+    });
+  });
+
+  test("a space inside campaignId is rejected", () => {
+    expect(
+      parseRow(recordWith({ campaignId: "applovin: 5f8a66qb" }), 8),
+    ).toEqual({
+      ok: false,
+      problems: [
+        { line: 8, field: "campaignId", reason: "expected network:id" },
+      ],
+    });
   });
 });

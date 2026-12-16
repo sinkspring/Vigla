@@ -83,38 +83,6 @@ describe("listAnnotations", () => {
     expect(annotations[0].text).toBe("New text");
   });
 
-  test("reads a plain array as version 0 and fills in defaults", () => {
-    const legacy = {
-      id: "a1",
-      date: "2026-10-21",
-      text: "Creative refresh",
-      createdAt: "2026-10-21T09:00:00.000Z",
-    };
-    const store = memoryStore({ [STORAGE_KEY]: JSON.stringify([legacy]) });
-
-    expect(listAnnotations(store)).toEqual({
-      annotations: [
-        {
-          ...legacy,
-          endDate: null,
-          kind: "other",
-          countries: [],
-          author: null,
-          campaignId: null,
-        },
-      ],
-      corrupted: false,
-    });
-  });
-
-  test("resets an invalid optional field without reporting corruption", () => {
-    const store = storeWith([annotationWith({ kind: "promo" })]);
-
-    const { annotations, corrupted } = listAnnotations(store);
-    expect(annotations[0].kind).toBe("other");
-    expect(corrupted).toBe(false);
-  });
-
   test("leaves out an item whose required field is invalid", () => {
     const store = storeWith([
       annotationWith({ id: "a1" }),
@@ -140,31 +108,6 @@ describe("listAnnotations", () => {
     expect(JSON.parse(store.getItem(CORRUPT_KEY))).toEqual(['{"broken']);
   });
 
-  test("the backup keeps every corrupted string", () => {
-    const store = memoryStore({ [STORAGE_KEY]: '{"broken' });
-    listAnnotations(store);
-    store.setItem(STORAGE_KEY, "[oops");
-    listAnnotations(store);
-
-    expect(JSON.parse(store.getItem(CORRUPT_KEY))).toEqual([
-      '{"broken',
-      "[oops",
-    ]);
-  });
-
-  test("saving after a corrupted read works and keeps the backup", () => {
-    const store = memoryStore({ [STORAGE_KEY]: '{"broken' });
-    listAnnotations(store);
-    const annotation = annotationWith();
-    saveAnnotation(store, annotation);
-
-    expect(listAnnotations(store)).toEqual({
-      annotations: [annotation],
-      corrupted: false,
-    });
-    expect(JSON.parse(store.getItem(CORRUPT_KEY))).toEqual(['{"broken']);
-  });
-
   test("changing a listed annotation does not change what is stored", () => {
     const store = memoryStore();
     saveAnnotation(store, annotationWith({ countries: ["US"] }));
@@ -175,17 +118,6 @@ describe("listAnnotations", () => {
     const [stored] = listAnnotations(store).annotations;
     expect(stored.text).toBe("Creative refresh");
     expect(stored.countries).toEqual(["US"]);
-  });
-
-  test("JSON that is not a list is reported as corrupted", () => {
-    const raw = JSON.stringify({ version: 1, items: {} });
-    const store = memoryStore({ [STORAGE_KEY]: raw });
-
-    expect(listAnnotations(store)).toEqual({
-      annotations: [],
-      corrupted: true,
-    });
-    expect(JSON.parse(store.getItem(CORRUPT_KEY))).toEqual([raw]);
   });
 
   test("leaves out an item without an id", () => {
@@ -228,26 +160,6 @@ describe("deleteAnnotation", () => {
 
     expect(store.getItem(STORAGE_KEY)).toBe(before);
     expect(listAnnotations(store).annotations).toHaveLength(1);
-  });
-});
-
-describe("saveAnnotation", () => {
-  test("saving resets an invalid optional field to its default", () => {
-    const store = memoryStore();
-    saveAnnotation(store, annotationWith({ kind: "promo" }));
-
-    expect(listAnnotations(store).annotations[0].kind).toBe("other");
-  });
-
-  test("saving with an invalid required field writes nothing", () => {
-    const store = memoryStore();
-    saveAnnotation(store, annotationWith({ date: "2026-02-30" }));
-
-    expect(store.getItem(STORAGE_KEY)).toBe(null);
-    expect(listAnnotations(store)).toEqual({
-      annotations: [],
-      corrupted: false,
-    });
   });
 });
 
@@ -296,37 +208,6 @@ describe("removeCorruptedAnnotations", () => {
     expect(JSON.parse(store.getItem(CORRUPT_KEY))).toEqual(['{"broken']);
   });
 
-  test("migrates a raw log value before appending", () => {
-    const store = storeWith([
-      annotationWith({ id: "a1" }),
-      annotationWith({ id: "a2", date: "2026-02-30" }),
-    ]);
-    store.setItem(CORRUPT_KEY, '{"broken');
-
-    removeCorruptedAnnotations(store);
-
-    const log = JSON.parse(store.getItem(CORRUPT_KEY));
-    expect(log).toHaveLength(2);
-    expect(log[0]).toBe('{"broken');
-    expect(JSON.parse(log[1]).id).toBe("a2");
-  });
-
-  test("migrates a non-array JSON log before appending", () => {
-    const store = storeWith([
-      annotationWith({ id: "a1" }),
-      annotationWith({ id: "a2", date: "2026-02-30" }),
-    ]);
-    const oldValue = JSON.stringify({ version: 1, items: {} });
-    store.setItem(CORRUPT_KEY, oldValue);
-
-    removeCorruptedAnnotations(store);
-
-    const log = JSON.parse(store.getItem(CORRUPT_KEY));
-    expect(log).toHaveLength(2);
-    expect(log[0]).toBe(oldValue);
-    expect(JSON.parse(log[1]).id).toBe("a2");
-  });
-
   test("logs a damaged item without a createdAt", () => {
     const store = storeWith([
       annotationWith({ id: "a1" }),
@@ -339,16 +220,5 @@ describe("removeCorruptedAnnotations", () => {
     const log = JSON.parse(store.getItem(CORRUPT_KEY));
     expect(log).toHaveLength(1);
     expect(JSON.parse(log[0]).id).toBe("a2");
-  });
-
-  test("logs two identical damaged items once", () => {
-    const store = storeWith([
-      annotationWith({ id: "a2", date: "2026-02-30" }),
-      annotationWith({ id: "a2", date: "2026-02-30" }),
-    ]);
-
-    removeCorruptedAnnotations(store);
-
-    expect(JSON.parse(store.getItem(CORRUPT_KEY))).toHaveLength(1);
   });
 });

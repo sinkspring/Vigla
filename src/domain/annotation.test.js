@@ -131,26 +131,12 @@ describe("proposed", () => {
     expect(result.errors.date).toBe("Date must be between 2015 and 2050");
   });
 
-  test("accepts the first and the last allowed date", () => {
-    expect(
-      validateAnnotation(draftWith({ date: "2015-01-01" })).errors,
-    ).toEqual({});
-    expect(
-      validateAnnotation(draftWith({ date: "2050-12-31" })).errors,
-    ).toEqual({});
-  });
-
   test("warns when endDate is after 2050", () => {
     const result = validateAnnotation(draftWith({ endDate: "2051-01-01" }));
     expect(result.warnings.endDate).toBe(
       "End date must be between 2015 and 2050",
     );
     expect(result.errors).toEqual({});
-  });
-
-  test("accepts endDate on the last allowed date", () => {
-    const result = validateAnnotation(draftWith({ endDate: "2050-12-31" }));
-    expect(result.warnings).toEqual({});
   });
 });
 

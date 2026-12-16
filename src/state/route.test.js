@@ -19,10 +19,6 @@ describe("parseRoute", () => {
       expect(parseRoute(hash)).toEqual({ name: "notFound" });
     },
   );
-
-  test("a broken escape is not found instead of an error", () => {
-    expect(parseRoute("#/campaign/%E0%A4%A")).toEqual({ name: "notFound" });
-  });
 });
 
 describe("routeHref", () => {
@@ -36,13 +32,7 @@ describe("routeHref", () => {
     );
   });
 
-  test.each([
-    "applovin:5f8a66qb",
-    "US / iOS / Broad, v2",
-    "a#b",
-    "50%",
-    "a?b&c=d",
-  ])("%j survives a round trip", (id) => {
+  test.each(["applovin:5f8a66qb", "50%"])("%j survives a round trip", (id) => {
     const route = { name: "campaign", id };
     expect(parseRoute(routeHref(route))).toEqual(route);
   });

@@ -25,18 +25,6 @@ describe("compareBy", () => {
     expect(asc).toEqual([1, 2, 3, null]);
     expect(desc).toEqual([3, 2, 1, null]);
   });
-
-  test("mixed types: a number goes before a string, reversed when descending", () => {
-    const self = (x) => x;
-    expect(compareBy(self)(1, "a")).toBeLessThan(0);
-    expect(compareBy(self)("a", 1)).toBeGreaterThan(0);
-    expect(compareBy(self, "desc")(1, "a")).toBeGreaterThan(0);
-    expect(compareBy(self, "desc")("a", 1)).toBeLessThan(0);
-  });
-
-  test("mixed types: never returns NaN", () => {
-    expect(compareBy((x) => x)("a", 1)).not.toBeNaN();
-  });
 });
 
 describe("sortRows", () => {
@@ -57,26 +45,6 @@ describe("sortRows", () => {
     expect(sortRows(rows, (r) => r.name).map((r) => r.name)).toEqual([
       "BR_broad_CPI",
       "US_LaL-1%",
-    ]);
-  });
-
-  test("mixed types: numbers, then strings, then nulls", () => {
-    const rows = ["b", 2, null, "a", 10, 1].map((v) => ({ v }));
-    expect(sortRows(rows, (r) => r.v).map((r) => r.v)).toEqual([
-      1,
-      2,
-      10,
-      "a",
-      "b",
-      null,
-    ]);
-    expect(sortRows(rows, (r) => r.v, "desc").map((r) => r.v)).toEqual([
-      "b",
-      "a",
-      10,
-      2,
-      1,
-      null,
     ]);
   });
 

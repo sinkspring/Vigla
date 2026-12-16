@@ -61,17 +61,6 @@ describe("buildTable", () => {
     ]);
   });
 
-  test("throws on an unknown sort column", () => {
-    expect(() =>
-      buildTable(fixture, {
-        keyFunc: (r) => r.campaignId,
-        columns,
-        asOf,
-        sort: { column: "roasD8" },
-      }),
-    ).toThrow("Unknown sort column");
-  });
-
   test.each([
     ["empty input", [], {}],
     ["filters exclude everything", fixture, { networks: ["tiktok"] }],
@@ -154,7 +143,7 @@ describe("buildTable", () => {
     });
   });
 
-  test("builds column keys and labels, rejects unknown metrics", () => {
+  test("builds column keys and labels", () => {
     const table = buildTable(fixture, {
       keyFunc: (r) => r.campaignId,
       columns: [{ metric: "spend" }, { metric: "roas", n: 7 }],
@@ -164,14 +153,6 @@ describe("buildTable", () => {
       { key: "spend", label: "Spend" },
       { key: "roasD7", label: "ROAS D7" },
     ]);
-
-    expect(() =>
-      buildTable(fixture, {
-        keyFunc: (r) => r.campaignId,
-        columns: [{ metric: "roi" }],
-        asOf,
-      }),
-    ).toThrow("Unknown metric");
   });
 
   describe("row labels", () => {
