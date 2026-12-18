@@ -1,7 +1,7 @@
 import "./styles.css";
 import { Temporal } from "@js-temporal/polyfill";
 import { fetchJson } from "./data/http.js";
-import { SOURCES } from "./data/mappings.js";
+import { SOURCES } from "./domain/mappings.js";
 import {
   deleteAnnotation,
   listAnnotations,
@@ -44,7 +44,8 @@ const searchInput = document.querySelector("#nameSearch");
 const csvSource = document.querySelector("#csvSource");
 const exportDateInput = document.querySelector("#exportDate");
 const csvInput = document.querySelector("#csvFile");
-const listControls = document.querySelectorAll('[data-screen="list"]');
+const listControls = document.querySelectorAll('search[data-screen="list"]');
+const uploadBlock = document.querySelector(".upload");
 
 searchInput.value = state.view.search;
 csvSource.replaceChildren(
@@ -98,13 +99,18 @@ csvInput.addEventListener("change", (event) => {
 });
 
 /** Shows the list's filter controls only when the list is on screen with data,
- * then renders the screen.
+ * the upload block when the list is on screen with data, empty or failed, then
+ * renders the screen.
  */
 function renderScreen() {
+  const onList = state.screen.name === "list";
+  const status = state.load.status;
   for (const control of listControls) {
-    control.hidden =
-      state.screen.name !== "list" || state.load.status !== "loaded";
+    control.hidden = !onList || status !== "loaded";
   }
+  uploadBlock.hidden =
+    !onList ||
+    (status !== "loaded" && status !== "empty" && status !== "failed");
   render(state, table);
 }
 

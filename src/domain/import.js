@@ -1,6 +1,5 @@
-import { Temporal } from "@js-temporal/polyfill";
-import { parseCsvInfo, splitCsv } from "../data/csv.js";
-import { HEADER_MAPPINGS } from "../data/mappings.js";
+import { parseCsvInfo, splitCsv } from "./csv.js";
+import { HEADER_MAPPINGS } from "./mappings.js";
 import { parseRow } from "./row.js";
 import { networkOf } from "./metrics.js";
 
@@ -33,6 +32,9 @@ const COHORT_PREFIXES = {
 };
 
 const DECIMAL_COMMA = /^-?\d+,\d{1,2}$/;
+
+const NUMERIC_FIELD =
+  /^(?:spend|installs|impressions|clicks|(?:retainedD|payersD|iapRevD|adRevD|revD)\d+)$/;
 
 /** Whether a source is Vigla names or one of the mapped networks. */
 function isKnownSource(source) {
@@ -81,14 +83,14 @@ function readHeader(headers, source) {
 }
 
 /** Builds the canonical record for parseRow; converts decimal commas in `;` files
- * and prefixes a bare campaign id with the selected network.
+ * in numeric fields only and prefixes a bare campaign id with the selected network.
  */
 function canonicalRecord(record, columns, delimiter, network) {
   const result = {};
   for (const [field, header] of columns) {
     if (field === "campaignName") continue;
     let value = record.fields[header];
-    if (delimiter === ";") {
+    if (delimiter === ";" && NUMERIC_FIELD.test(field)) {
       const trimmed = value.trim();
       if (DECIMAL_COMMA.test(trimmed)) value = trimmed.replace(",", ".");
     }

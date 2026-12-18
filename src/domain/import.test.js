@@ -195,6 +195,18 @@ describe("proposed", () => {
     expect(result.report.notes).toEqual([]);
   });
 
+  test("a decimal comma in a non-numeric column is not converted", () => {
+    const result = importCsv(
+      csv(
+        "date;campaignId;country;spend;installs",
+        "2026-10-21;12,34;DE;1,50;3",
+      ),
+      { source: "google" },
+    );
+    expect(result.report.accepted).toBe(1);
+    expect(result.dataset.rows[0].campaignId).toBe("google:12,34");
+  });
+
   test("a BOM and CRLF endings do not break a semicolon file", () => {
     const result = importCsv(
       "\uFEFFdate;campaignId;country;spend;installs\r\n2026-10-21;applovin:5f8a66qb;DE;1,50;3\r\n",

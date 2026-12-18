@@ -343,15 +343,20 @@ function renderLoad(load, root, parsing = false) {
 /** Renders the screen of `state.screen` into `root`
  *
  * A load status other than `loaded` replaces every screen, so a campaign deep
- * link waits for the data instead of showing Not found.
+ * link waits for the data instead of showing Not found. On `failed` and `empty`,
+ * an upload report is shown below the load view.
  *
  * @param {Object} state - App state: `load`, `rows`, `campaigns`, `asOf`, `view`, `screen`, `annotations`, `annotationsCorrupted`, `uploadReport`
  * @param {HTMLElement} root - Container the screen goes into
  */
 export function render(state, root) {
+  const status = state.load.status;
   if (state.screen.name === "notFound") renderNotFound(root);
-  else if (state.load.status !== "loaded")
+  else if (status !== "loaded") {
     renderLoad(state.load, root, state.parsing);
-  else if (state.screen.name === "campaign") renderCampaign(state, root);
+    if (state.uploadReport && (status === "failed" || status === "empty")) {
+      root.append(renderUploadReport(state.uploadReport));
+    }
+  } else if (state.screen.name === "campaign") renderCampaign(state, root);
   else renderList(state, root);
 }
