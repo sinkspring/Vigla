@@ -11,6 +11,7 @@
   - Rule: a row is mature for n when `date + n ≤ asOf` of its upload
   - Example: for a row dated on `asOf`, only D0 is mature
   - Averaging immature cohorts with mature ones understates the metric, so the cell stays empty rather than showing a low value as if it were final
+  - Maturity uses the network’s export date from its last upload, so rows kept from an earlier upload can mature under a newer date
   - Longer windows are currently out of scope and will be added in v2
 - ADR-004 — Campaign identity: `network:networkCampaignID`
   - Network is a campaign attribute and can be read from the ID
@@ -18,7 +19,7 @@
 - ADR-005 — IAP revenue: raw data is gross; net is calculated in the dashboard from current Apple/Google policies
   - Networks and MMP providers usually show only gross revenue, and platform policy per country might change, so it's better to have a custom implementation that can be easily changed (rates changed several times in 2025–26)
   - Net also removes VAT, using the `vat` rate of the row's country (domain.md)
-- ADR-006 — Missing data: "no data" is always `null`; columns that are `null` in every row (e.g. the source has no revenue tracking) are hidden
+- ADR-006 — Missing data: "no data" is always `null`; a metric column is hidden when the dataset has none of the fields it reads, per dataset rather than per network: `all` reads `spend` and `installs`, `impressions` reads `impressions`, `retained` reads `retainedD{n}`, `payers` reads `payersD{n}`, and `revenue` reads `iapRevD{n}`, `adRevD{n}` or `revD{n}`
   - `sumBy` skips `null` and returns `null` when no row has a value, so "no data" stays distinguishable from a real 0
 - ADR-007 — Language: plain JavaScript first, TypeScript once the domain functions are stable
   - The data model is still changing. Adding types after it settles avoids rewriting them with every change, and the migration then shows where types catch real problems
@@ -73,3 +74,23 @@
   - The corrupted notes are saved under `vigla:annotations:corrupt`
   - If data is corrupted, the storage module returns `{ annotations, corrupted }` and the UI shows a message; the `Remove corrupted` button moves invalid items to the log (in the future updates corrupted data will be sent to backend for debugging and that part of the storage will be cleared)
   - Optional fields that fail validation are reset to default
+- ADR-024 — Load status: `state.load = { status, error }`, five statuses: `notLoaded`, `loading`, `loaded`, `empty`, `failed`. `rows`, `campaigns` and `asOf` stay top-level; `error` is set only in `failed`. Pure transitions `startLoading(state)`, `loaded(state, data)`, `failed(state, error)`; `loaded` picks `empty` when `data.rows` is empty
+  - A file-level upload problem or an upload with no accepted rows restores the previous data and status and goes to the upload report, not to `failed`
+  - During an upload the status is `loading`; the flag `state.parsing` changes its text to "Parsing…" and is not a sixth status
+  - `loaded` also sets `fields`: the upload's field list, or `null` for the sample. `asOf` is `null` before the first load, then a map of network → export date
+- ADR-025 — CSV parser: hand-written four-state machine (start of field, unquoted, quoted, after a closing quote) with BOM, CRLF, doubled quotes, line breaks inside quotes and line numbers; a trailing newline adds no record. Delimiter read from the header: `;` when it has more semicolons than commas, else `,` (a tie goes to `,`), quoted segments ignored, using the same start-of-field quote rule as the parser
+  - Malformed-input rules: spaces before an opening quote are dropped and the quote opens; a character after a closing quote is kept as data and parsing continues unquoted; an unterminated quote takes the rest of the file as one field, and the import report names its opening line
+  - Ragged rows: missing trailing cells become `""`, extra cells are dropped; duplicate header names stay in `headers`
+- ADR-026 — A bad row: `parseRow(record, lineNumber)` returns `{ ok: true, row }` or `{ ok: false, problems: [{ line, field, reason }] }` with every problem and no throwing
+  - A missing optional field is `null`; a malformed optional field is a problem and rejects the row
+  - A duplicate key is `importCsv`'s problem, not `parseRow`'s
+  - `importCsv` uses the same problem shape for the whole file; there `line` and `field` can be `null`
+  - The report shows the first 100 rejected rows and the number not shown; the summary counts all of them
+  - Notes are not capped
+- ADR-027 — Large files: a CSV over 1,000,000 characters is split into parts at record boundaries and imported part by part on the main thread; there is no file size limit.
+  - Splitting (`splitCsv`): each part repeats the header and is at most 1,000,000 characters including it, unless a single record is longer. A line break inside quotes does not end a record. Each part carries a line offset, so the report names lines of the original file
+  - One result (`importCsvParts`): the parts are read in order and share the rows, rejected rows, duplicate keys, campaign names, notes and `asOf`. The result equals one `importCsv` call over the whole file, so a duplicate in part 5 of a row in part 1 is still rejected as `duplicate of line N`
+  - Yielding: `uploadCsv` shows "Parsing…", then waits for `setTimeout(0)` before the first part and between parts, so the browser can paint and handle input. The data is merged and the table drawn only after the last part
+  - The cap comes from the following measurement: a file of 264,800 rows (28.8 MB) imports in 3.4 s in Node. A part of 1,000,000 characters takes about 121 ms in Chromium, so a click during parsing waits roughly that long
+  - Accepted costs: the whole file is held in memory; the quote rules are repeated in `recordSpans` and must change together with the parser (ADR-025); "Parsing…" shows no progress
+  - Known limit: splitting covers parsing only. Building the table afterwards blocks the page for about 15 s with 264,000 rows. This is left for later performance work
