@@ -1,5 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
-
 const MAX_TEXT_LENGTH = 280;
 
 /** An annotation outside these years is a typo, not a note; both ends are allowed. */

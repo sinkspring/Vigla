@@ -1,5 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
-
 /** Canonical date strings only; other Temporal input forms are rejected (ADR-014). */
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 

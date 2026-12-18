@@ -1,5 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
-
 /**
  * One daily row: date × campaign × country (ADR-001). See docs/domain.md, "Data dictionary".
  * Cohort fields (`retainedD{n}`, `payersD{n}`, `iapRevD{n}`, `adRevD{n}`, `revD{n}`)

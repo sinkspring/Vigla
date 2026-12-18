@@ -1,5 +1,4 @@
 import "./styles.css";
-import { Temporal } from "@js-temporal/polyfill";
 import { fetchJson } from "./data/http.js";
 import { SOURCES } from "./domain/mappings.js";
 import {

@@ -1,4 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { validateAnnotation, withDefaults } from "../domain/annotation.js";
 
 /** Where annotations live; these keys are known only to this module (ADR-023). */

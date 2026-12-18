@@ -1,4 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { KINDS } from "../domain/annotation.js";
 
 /**
