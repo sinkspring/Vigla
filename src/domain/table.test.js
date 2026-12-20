@@ -293,6 +293,133 @@ describe("buildTable", () => {
     });
   });
 
+  describe("currency conversion", () => {
+    const rows = [
+      {
+        date: "2026-10-01",
+        campaignId: "test:a",
+        country: "US",
+        spend: 100,
+        installs: 10,
+        retainedD7: 3,
+        iapRevD7: 50,
+      },
+    ];
+    const options = {
+      keyFunc: (r) => r.campaignId,
+      columns: [
+        { metric: "spend" },
+        { metric: "cpi" },
+        { metric: "roas", n: 7 },
+        { metric: "rr", n: 7 },
+        { metric: "installs" },
+      ],
+      asOf: "2026-12-01",
+    };
+
+    test("one rate converts money, leaving ratios and counts alone", () => {
+      const table = buildTable(rows, {
+        ...options,
+        currency: "EUR",
+        rate: 0.5,
+      });
+
+      expect(table.total.cells.spend).toMatchObject({
+        value: 50,
+        text: "€50",
+      });
+      expect(table.total.cells.cpi).toMatchObject({
+        value: 5,
+        text: "€5.00",
+      });
+      expect(table.total.cells.roasD7).toMatchObject({
+        value: 0.5,
+        text: "50.0%",
+      });
+      expect(table.total.cells.rrD7).toMatchObject({
+        value: 0.3,
+        text: "30.0%",
+      });
+      expect(table.total.cells.installs).toMatchObject({
+        value: 10,
+        text: "10",
+      });
+    });
+
+    test("missing money stays a blank cell, not zero", () => {
+      const table = buildTable([{ ...rows[0], iapRevD7: null }], {
+        ...options,
+        columns: [{ metric: "revenue", n: 7 }],
+        currency: "EUR",
+        rate: 0.5,
+      });
+
+      expect(table.total.cells.revenueD7).toMatchObject({
+        value: null,
+        text: "",
+        state: "blank",
+      });
+    });
+
+    test("a null computed money value stays undefined, not zero", () => {
+      const table = buildTable([{ ...rows[0], installs: 0 }], {
+        ...options,
+        columns: [{ metric: "cpi" }],
+        currency: "EUR",
+        rate: 0.5,
+      });
+
+      expect(table.total.cells.cpi).toMatchObject({
+        value: null,
+        text: "—",
+        state: "undefined",
+      });
+    });
+
+    test("a null rate falls back to USD", () => {
+      const table = buildTable(rows, {
+        ...options,
+        currency: "EUR",
+        rate: null,
+      });
+
+      expect(table.total.cells.spend).toMatchObject({
+        value: 100,
+        text: "$100",
+      });
+      expect(table.total.cells.cpi).toMatchObject({
+        value: 10,
+        text: "$10.00",
+      });
+    });
+
+    test("an unsupported currency throws even with no cells to format", () => {
+      expect(() =>
+        buildTable([], {
+          keyFunc: (r) => r.campaignId,
+          columns: [{ metric: "spend" }],
+          asOf: "2026-12-01",
+          currency: "GBP",
+        }),
+      ).toThrow("Unknown currency: GBP");
+    });
+
+    test("USD accepts only rate 1", () => {
+      expect(() => buildTable(rows, { ...options, rate: 0.5 })).toThrow(
+        "USD requires a rate of 1",
+      );
+    });
+
+    test("a non-positive or non-numeric rate throws", () => {
+      expect(() =>
+        buildTable(rows, { ...options, currency: "EUR", rate: 0 }),
+      ).toThrow("Invalid rate: 0");
+      expect(() =>
+        buildTable(rows, { ...options, currency: "EUR", rate: "0.5" }),
+      ).toThrow("Invalid rate: 0.5");
+    });
+  });
+
   describe("row attributes", () => {
     const options = {
       keyFunc: (r) => r.campaignId,

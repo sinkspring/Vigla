@@ -26,4 +26,22 @@ describe("formatMetric", () => {
     expect(formatMetric(1234.6, "int")).toBe("1,235");
     expect(formatMetric(5.68, "dec1")).toBe("5.7");
   });
+
+  test("formats euros with 0 and 2 decimals", () => {
+    expect(formatMetric(1234.5, "money0", "EUR")).toBe("€1,235");
+    expect(formatMetric(4.02, "money2", "EUR")).toBe("€4.02");
+  });
+
+  test("rejects currencies outside USD and EUR", () => {
+    expect(() => formatMetric(4.02, "money2", "GBP")).toThrow(
+      "Unknown currency: GBP",
+    );
+    expect(() => formatMetric(4.02, "money2", "ABC")).toThrow(
+      "Unknown currency: ABC",
+    );
+  });
+
+  test("keeps null as a dash in euros", () => {
+    expect(formatMetric(null, "money2", "EUR")).toBe("—");
+  });
 });

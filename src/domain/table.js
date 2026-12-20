@@ -5,6 +5,24 @@ import * as format from "./format.js";
 /** Cells with less coverage than this are blank (ADR-012). */
 const MIN_COVERAGE = 0.5;
 
+/** Formats whose values are money and can be converted (ADR-028). */
+const MONEY_FORMATS = new Set(["money0", "money2"]);
+
+/** Validates the currency/rate pair; no rate means USD at rate 1 (ADR-028). */
+function displayOf(currency, rate) {
+  if (!format.SUPPORTED_CURRENCIES.has(currency)) {
+    throw new Error(`Unknown currency: ${currency}`);
+  }
+  if (rate == null) return { currency: "USD", rate: 1 };
+  if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0) {
+    throw new Error(`Invalid rate: ${rate}`);
+  }
+  if (currency === "USD" && rate !== 1) {
+    throw new Error("USD requires a rate of 1");
+  }
+  return { currency, rate };
+}
+
 const METRICS = {
   spend: {
     label: "Spend",
@@ -139,28 +157,32 @@ export function visibleColumns(columns, fields) {
  *
  * @param {Object} column - Resolved column (see resolveColumn)
  * @param {Slice} stats - The slice the column's metric reads
+ * @param {string} currency - Display currency, "USD" or "EUR" (ADR-028)
+ * @param {number} rate - Rate from USD to the display currency
  * @returns {{value: number | null, text: string, state: string, coverage: number | null}}
  */
-function buildCell(column, stats) {
+function buildCell(column, stats, currency, rate) {
   const { coverage } = stats;
 
   if (coverage == null || coverage < MIN_COVERAGE) {
     return { value: null, text: "", state: "blank", coverage };
   }
 
-  const value = column.compute(stats);
-  if (value == null) {
+  const computed = column.compute(stats);
+  if (computed == null) {
     return {
       value: null,
-      text: format.formatMetric(value, column.format),
+      text: format.formatMetric(computed, column.format, currency),
       state: "undefined",
       coverage,
     };
   }
 
+  const value = MONEY_FORMATS.has(column.format) ? computed * rate : computed;
+
   // MIN_COVERAGE to under 100% → partial, marked with "*".
   const partial = coverage < 1;
-  const text = format.formatMetric(value, column.format);
+  const text = format.formatMetric(value, column.format, currency);
   return {
     value,
     text: partial ? `${text}*` : text,
@@ -212,8 +234,10 @@ function sortValueOf(column, columnDefs, attributes) {
  * @param {string | Temporal.PlainDate | Object<string, string>} options.asOf - Last day the upload's revenue covers, per network or for all rows
  * @param {Object} [options.filters] - Passed to filterRows
  * @param {{column: string, direction?: "asc" | "desc"}} [options.sort] - Column key, e.g. "spend" or "roasD7", an attribute name, or "label" to sort by row name; the total row is never sorted
+ * @param {"USD" | "EUR"} [options.currency="USD"] - Display currency; falls back to USD when `rate` is null or omitted
+ * @param {number | null} [options.rate=null] - Rate from USD to the display currency; must be 1 for USD and a positive finite number for EUR
  * @returns {{columns: Array<{key: string, label: string}>, rows: Array<{key: string, label: string, attributes: Object, cells: Object}>, total: {key: string, label: string, attributes: Object, cells: Object}}}
- * @throws {Error} If a column names an unknown metric, or `sort.column` matches no column key or attribute
+ * @throws {Error} If a column names an unknown metric, `sort.column` matches no column key or attribute, or the currency/rate pair is invalid
  */
 export function buildTable(
   rows,
@@ -226,8 +250,11 @@ export function buildTable(
     asOf,
     filters = {},
     sort = null,
+    currency = "USD",
+    rate = null,
   },
 ) {
+  const display = displayOf(currency, rate);
   const columnDefs =
     fields === null
       ? columns.map(resolveColumn)
@@ -246,7 +273,12 @@ export function buildTable(
         asOf,
       );
       const stats = aggregatesByWindow[column.n][column.source];
-      cells[column.key] = buildCell(column, stats);
+      cells[column.key] = buildCell(
+        column,
+        stats,
+        display.currency,
+        display.rate,
+      );
     }
     return cells;
   };
