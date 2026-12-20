@@ -75,7 +75,7 @@
   - If data is corrupted, the storage module returns `{ annotations, corrupted }` and the UI shows a message; the `Remove corrupted` button moves invalid items to the log (in the future updates corrupted data will be sent to backend for debugging and that part of the storage will be cleared)
   - Optional fields that fail validation are reset to default
 - ADR-024 — Load status: `state.load = { status, error }`, five statuses: `notLoaded`, `loading`, `loaded`, `empty`, `failed`. `rows`, `campaigns` and `asOf` stay top-level; `error` is set only in `failed`. Pure transitions `startLoading(state)`, `loaded(state, data)`, `failed(state, error)`; `loaded` picks `empty` when `data.rows` is empty
-  - A file-level upload problem or an upload with no accepted rows restores the previous data and status and goes to the upload report, not to `failed`
+  - A file-level upload problem or an upload with no accepted rows restores the previous data and status only and goes to the upload report, not to `failed`
   - During an upload the status is `loading`; the flag `state.parsing` changes its text to "Parsing…" and is not a sixth status
   - `loaded` also sets `fields`: the upload's field list, or `null` for the sample. `asOf` is `null` before the first load, then a map of network → export date
 - ADR-025 — CSV parser: hand-written four-state machine (start of field, unquoted, quoted, after a closing quote) with BOM, CRLF, doubled quotes, line breaks inside quotes and line numbers; a trailing newline adds no record. Delimiter read from the header: `;` when it has more semicolons than commas, else `,` (a tie goes to `,`), quoted segments ignored, using the same start-of-field quote rule as the parser
@@ -94,3 +94,20 @@
   - The cap comes from the following measurement: a file of 264,800 rows (28.8 MB) imports in 3.4 s in Node. A part of 1,000,000 characters takes about 121 ms in Chromium, so a click during parsing waits roughly that long
   - Accepted costs: the whole file is held in memory; the quote rules are repeated in `recordSpans` and must change together with the parser (ADR-025); "Parsing…" shows no progress
   - Known limit: splitting covers parsing only. Building the table afterwards blocks the page for about 15 s with 264,000 rows. This is left for later performance work
+- ADR-028 — Exchange rates and the currency model: Frankfurter v2 (`api.frankfurter.dev`), base `USD`, quote `EUR`; money is shown in USD or EUR at one fixed rate, the rate of the latest export date in the loaded dataset
+  - Ad networks bill in USD and management often reads in EUR; the data stays USD
+  - The request date is the latest `asOf` across networks. Data dates and API dates are the same calendar day, with no time-zone conversion; the request is a single-date request with that date
+  - The rate note shows "EUR at <date> rate" using the rate's own date from the API, which on a weekend or holiday is the latest earlier business day, and "Exchange rates: Frankfurter (frankfurter.dev)"
+  - Rates load after the main data. The selector is disabled while a rate request is running; while rates load, or after they fail, the table stays in USD, and on failure the selector returns to USD
+  - Choosing EUR after a failure starts a new rates request
+  - Accepted costs: numbers use the export day's rate, not each day's rate or the rate actually paid; they change only when the dataset or its export date changes; EUR is the only other currency, revisit if per-day accuracy or more currencies become necessary
+- ADR-029 — Rates cache: in memory only, in app state for the page session
+  - Rates are fetched once after the data loads; switching between USD and EUR uses the stored rate and makes no request
+  - A reload, a new dataset or a changed export date fetches again
+  - The UI shows the rate's own date and the credit line
+  - Accepted costs: every reload makes a request; no conversion offline; tabs do not share rates
+- ADR-030 — Out-of-order responses: rates are fetched once, so a currency switch cannot race; a failed upload restores the data, not the screen
+  - Rates: all needed rates come in one request after the data loads
+  - If an upload changes the export date while a rates request is running, a late answer is applied only if its requested date still matches the current export date
+  - Uploads: a file-level problem or an upload with no accepted rows restores the previous data and status, but the screen, the annotations and the `annotationsCorrupted` stay as they are when the upload ends
+  - Accepted costs: one rate date per dataset; a new dataset or export date needs a new request; the race is checked by hand, not by a test
