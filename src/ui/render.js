@@ -258,6 +258,19 @@ function currencyOptions(state) {
   return { currency: "EUR", rate };
 }
 
+/** One campaign's daily table element with the current currency and rate. */
+function campaignTableElement(state, id, annotations) {
+  const table = buildTable(state.rows, {
+    ...campaignTableOptions(state, id),
+    ...currencyOptions(state),
+  });
+  return renderTable(table, {
+    textColumns: DAY_TEXT_COLUMNS,
+    marks: annotatedDates(annotations),
+    emptyText: "No data for this campaign",
+  });
+}
+
 /** Campaign screen: header with network name, one row per day with its notes marked, then the notes; not found when nothing knows the id.
  *
  * @param {Object} state - App state: `annotations`, `annotationsCorrupted` plus what the table needs
@@ -272,24 +285,22 @@ function renderCampaign(state, root) {
   }
 
   const annotations = annotationsFor(state.annotations, id);
-  const table = buildTable(state.rows, {
-    ...campaignTableOptions(state, id),
-    ...currencyOptions(state),
-  });
   document.title = `${label} · Vigla`;
-  root.replaceChildren(
+  const content = [];
+  const report = state.uploadReport;
+  if (report && (!report.ok || report.accepted === 0)) {
+    content.push(renderUploadReport(report));
+  }
+  content.push(
     renderCampaignHeader(id, label),
-    renderTable(table, {
-      textColumns: DAY_TEXT_COLUMNS,
-      marks: annotatedDates(annotations),
-      emptyText: "No data for this campaign",
-    }),
+    campaignTableElement(state, id, annotations),
     renderAnnotations(annotations, {
       editingId: state.editingId,
       open: state.formOpen,
       corrupted: state.annotationsCorrupted,
     }),
   );
+  root.replaceChildren(...content);
 }
 
 /** Not-found screen, for an unknown address or campaign id.
@@ -304,28 +315,72 @@ function renderNotFound(root) {
   root.replaceChildren(screenHeading("Not found"), text, backLink());
 }
 
+/** List table element with the current currency and rate. */
+function listTableElement(state) {
+  const table = buildTable(state.rows, {
+    ...tableOptions(state),
+    ...currencyOptions(state),
+  });
+  return renderTable(table, {
+    textColumns: LIST_TEXT_COLUMNS,
+    sort: currentSort(state),
+    linked: true,
+    emptyText: "No campaigns match the filters",
+  });
+}
+
 /** Renders the upload report, when there is one, and the campaign table into `root`
  *
  * @param {Object} state - App state: `rows`, `campaigns`, `asOf`, `view`, `uploadReport`
  * @param {HTMLElement} root - Container the table goes into
  */
 function renderList(state, root) {
-  const table = buildTable(state.rows, {
-    ...tableOptions(state),
-    ...currencyOptions(state),
-  });
   document.title = "Vigla - UA Dashboard";
   const content = [];
   if (state.uploadReport) content.push(renderUploadReport(state.uploadReport));
-  content.push(
-    renderTable(table, {
-      textColumns: LIST_TEXT_COLUMNS,
-      sort: currentSort(state),
-      linked: true,
-      emptyText: "No campaigns match the filters",
-    }),
-  );
+  content.push(listTableElement(state));
   root.replaceChildren(...content);
+}
+
+/** Replaces only the current list or campaign table after a rates or currency change, keeping focus inside it.
+ *
+ * @param {Object} state - App state
+ * @param {HTMLElement} root - Container holding the current screen
+ */
+export function updateTable(state, root) {
+  const oldTable = root.querySelector("table");
+  if (!oldTable) return;
+
+  let newTable;
+  if (state.screen.name === "campaign") {
+    const { id } = state.screen;
+    if (campaignLabel(state, id) === undefined) return;
+    newTable = campaignTableElement(
+      state,
+      id,
+      annotationsFor(state.annotations, id),
+    );
+  } else if (state.screen.name === "list") {
+    newTable = listTableElement(state);
+  } else {
+    return;
+  }
+
+  const active = document.activeElement;
+  let focusTarget = null;
+  if (active != null && oldTable.contains(active)) {
+    if (active.dataset.key != null) {
+      focusTarget = [...newTable.querySelectorAll("button[data-key]")].find(
+        (button) => button.dataset.key === active.dataset.key,
+      );
+    } else if (active.dataset.id != null) {
+      focusTarget = [...newTable.querySelectorAll("a[data-id]")].find(
+        (link) => link.dataset.id === active.dataset.id,
+      );
+    }
+  }
+  oldTable.replaceWith(newTable);
+  focusTarget?.focus();
 }
 
 /** One view for every status before or instead of the table: nothing loaded,

@@ -10,7 +10,12 @@ import {
 } from "./data/storage.js";
 import { importCsvParts, mergeRows } from "./domain/import.js";
 import { networkOf } from "./domain/metrics.js";
-import { currentSort, defaultView, nextSort } from "./state/view.js";
+import {
+  campaignLabel,
+  currentSort,
+  defaultView,
+  nextSort,
+} from "./state/view.js";
 import {
   failed,
   initialLoad,
@@ -21,8 +26,8 @@ import {
   startLoading,
   startRatesLoading,
 } from "./state/load.js";
-import { render } from "./ui/render.js";
-import { parseRoute } from "./state/route.js";
+import { render, updateTable } from "./ui/render.js";
+import { parseRoute, routeHref } from "./state/route.js";
 import { validateAnnotation, withDefaults } from "./domain/annotation.js";
 import { showErrors, showWarnings } from "./ui/annotations.js";
 
@@ -70,6 +75,7 @@ csvSource.replaceChildren(
 
 let exportDateEdited = false;
 let refocusCurrency = false;
+let ratesRequestId = 0;
 
 /** Sets the export-date cap to today and its default when the manager has
  * not chosen another date. Keeps a chosen date across uploads.
@@ -110,7 +116,7 @@ searchInput.addEventListener("input", (event) => {
 currencySelect.addEventListener("change", (event) => {
   state = { ...state, currency: event.target.value };
   if (state.rates.status === "loaded") {
-    renderScreen();
+    renderRates();
   } else {
     refocusCurrency = document.activeElement === currencySelect;
     loadRates();
@@ -138,23 +144,41 @@ function renderScreen() {
   uploadBlock.hidden =
     !onList ||
     (status !== "loaded" && status !== "empty" && status !== "failed");
-  currencyBlock.hidden = status !== "loaded";
+  updateCurrencyControls();
+  render(state, table);
+  placeCurrency();
+  restoreCurrencyFocus();
+}
+
+/** Updates the currency controls and, when data is loaded, only the table. */
+function renderRates() {
+  updateCurrencyControls();
+  if (state.load.status === "loaded") updateTable(state, table);
+  placeCurrency();
+  restoreCurrencyFocus();
+}
+
+/** Updates the currency selector state and the note beside it. */
+function updateCurrencyControls() {
+  currencyBlock.hidden = state.load.status !== "loaded";
   currencySelect.disabled = state.rates.status === "loading";
   currencySelect.value = state.currency;
   const note = ratesNoteText(state);
   if (ratesNote.textContent !== note) ratesNote.textContent = note;
-  render(state, table);
-  placeCurrency();
-  if (refocusCurrency && state.rates.status !== "loading") {
-    refocusCurrency = false;
-    if (document.activeElement === document.body) currencySelect.focus();
-  }
 }
 
 /** Puts the currency block under the search or the campaign back link. */
 function placeCurrency() {
-  const slot = table.querySelector(".campaign-currency");
-  (slot ?? currencyHome).append(currencyBlock);
+  const target = table.querySelector(".campaign-currency") ?? currencyHome;
+  if (currencyBlock.parentElement !== target) target.append(currencyBlock);
+}
+
+/** Returns focus to the selector after a rates request if it was focused when disabled. */
+function restoreCurrencyFocus() {
+  if (refocusCurrency && state.rates.status !== "loading") {
+    refocusCurrency = false;
+    if (document.activeElement === document.body) currencySelect.focus();
+  }
 }
 
 /** The note beside the currency selector: loading, failure, or the euro rate and credit line. */
@@ -175,22 +199,38 @@ function ratesNoteText(state) {
   return "";
 }
 
-/** Fetches USD→EUR rates for the current export date; a late answer for an old date is ignored. */
-function loadRates() {
+/** Fetches USD→EUR rates for the current export date; a late or older answer is ignored. */
+function loadRates({ renderAll = false } = {}) {
   const requestedDate = latestAsOf(state.asOf);
-  state = { ...startRatesLoading(state), rate: null };
-  renderScreen();
+  if (!requestedDate) {
+    if (renderAll) renderScreen();
+    return;
+  }
+  const requestId = ++ratesRequestId;
+  state = startRatesLoading(state);
+  if (renderAll) renderScreen();
+  else renderRates();
 
   fetchRates({ base: "USD", quotes: ["EUR"], date: requestedDate }).then(
     (data) => {
-      if (latestAsOf(state.asOf) !== requestedDate) return;
+      if (
+        requestId !== ratesRequestId ||
+        latestAsOf(state.asOf) !== requestedDate
+      ) {
+        return;
+      }
       state = { ...ratesLoaded(state), rate: data };
-      renderScreen();
+      renderRates();
     },
     (error) => {
-      if (latestAsOf(state.asOf) !== requestedDate) return;
+      if (
+        requestId !== ratesRequestId ||
+        latestAsOf(state.asOf) !== requestedDate
+      ) {
+        return;
+      }
       state = { ...ratesFailed(state, error), currency: "USD" };
-      renderScreen();
+      renderRates();
     },
   );
 }
@@ -241,7 +281,7 @@ function loadSample() {
         asOf: asOfForRows(data.rows, data.asOf),
       });
       fillControls();
-      loadRates();
+      loadRates({ renderAll: true });
     } catch (error) {
       showFailure(error);
     }
@@ -317,13 +357,24 @@ function focusUploadReport() {
   table.querySelector(".upload-report h2")?.focus();
 }
 
+/** Restores the previous data and status, keeping the screen and current UI/annotation state (ADR-030). */
+function restoreData(previous, uploadReport) {
+  state = {
+    ...state,
+    rows: previous.rows,
+    campaigns: previous.campaigns,
+    asOf: previous.asOf,
+    fields: previous.fields,
+    source: previous.source,
+    load: previous.load,
+    parsing: false,
+    uploadReport,
+  };
+}
+
 /** Keeps the loaded data and status, and shows a file-level upload problem. */
 function showUploadFailure(previous, problems, notes = []) {
-  state = {
-    ...previous,
-    parsing: false,
-    uploadReport: { ok: false, problems, notes },
-  };
+  restoreData(previous, { ok: false, problems, notes });
   renderScreen();
   focusUploadReport();
 }
@@ -415,7 +466,7 @@ async function uploadCsv(file, source, exportDate) {
       campaigns: result.dataset.campaigns.map((c) => c.name),
     };
     if (result.dataset.rows.length === 0) {
-      state = { ...previous, uploadReport };
+      restoreData(previous, uploadReport);
       renderScreen();
       focusUploadReport();
       return;
@@ -447,8 +498,21 @@ async function uploadCsv(file, source, exportDate) {
       parsing: false,
       uploadReport,
     };
+    if (
+      state.screen.name === "campaign" &&
+      campaignLabel(state, state.screen.id) === undefined
+    ) {
+      uploadReport.notes = [
+        ...uploadReport.notes,
+        "The campaign you had open is not in this upload.",
+      ];
+      state.screen = { name: "list" };
+      state.editingId = null;
+      state.formOpen = false;
+      history.replaceState(null, "", routeHref({ name: "list" }));
+    }
     fillControls();
-    loadRates();
+    loadRates({ renderAll: true });
     focusUploadReport();
   } finally {
     csvInput.value = "";
@@ -472,7 +536,9 @@ window.addEventListener("hashchange", () => {
     const links = table.querySelectorAll("a[data-id]");
     [...links].find((a) => a.dataset.id === previous.id)?.focus();
   } else {
-    table.querySelector("h2")?.focus();
+    const heading =
+      table.querySelector("header h2") ?? table.querySelector("h2");
+    heading?.focus();
   }
 });
 

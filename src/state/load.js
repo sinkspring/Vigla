@@ -95,13 +95,18 @@ function ratesFailureMessage(error) {
 }
 
 /**
- * Puts the rates status into `loading` and drops an earlier failure message.
+ * Puts the rates status into `loading`, drops an earlier failure message and
+ * clears the cached rate.
  *
  * @param {Object} state - App state
  * @returns {Object} A new state
  */
 function startRatesLoading(state) {
-  return { ...state, rates: { status: "loading", error: null } };
+  return {
+    ...state,
+    rates: { status: "loading", error: null },
+    rate: null,
+  };
 }
 
 /**
