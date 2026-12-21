@@ -110,4 +110,5 @@
   - Rates: all needed rates come in one request after the data loads
   - If an upload changes the export date while a rates request is running, a late answer is applied only if its requested date still matches the current export date
   - Uploads: a file-level problem or an upload with no accepted rows restores the previous data and status, but the screen, the annotations and the `annotationsCorrupted` stay as they are when the upload ends
+  - If a successful upload does not include the open campaign, the screen returns to the list and the upload report notes "The campaign you had open is not in this upload."
   - Accepted costs: one rate date per dataset; a new dataset or export date needs a new request; the race is checked by hand, not by a test
