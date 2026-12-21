@@ -146,9 +146,9 @@ function toAnnotation(item) {
  * fields and invalid ones get their defaults.
  *
  * @param {Store} store
- * @returns {{ annotations: Object[], corrupted: boolean }}
+ * @returns {Promise<{ annotations: Object[], corrupted: boolean }>}
  */
-export function listAnnotations(store) {
+export async function listAnnotations(store) {
   const { items, corrupted } = readItems(store);
   const annotations = [];
   let badData = corrupted;
@@ -171,8 +171,9 @@ export function listAnnotations(store) {
  *
  * @param {Store} store
  * @param {Object} annotation
+ * @returns {Promise<void>}
  */
-export function saveAnnotation(store, annotation) {
+export async function saveAnnotation(store, annotation) {
   const normalized = toAnnotation(annotation);
   if (normalized === null) return;
 
@@ -189,8 +190,9 @@ export function saveAnnotation(store, annotation) {
  *
  * @param {Store} store
  * @param {string} id
+ * @returns {Promise<void>}
  */
-export function deleteAnnotation(store, id) {
+export async function deleteAnnotation(store, id) {
   const { items } = readItems(store);
   const remaining = items.filter((item) => item?.id !== id);
   if (remaining.length === items.length) return;
@@ -203,8 +205,9 @@ export function deleteAnnotation(store, id) {
  * corrupted button calls this; reporting the log is deferred.
  *
  * @param {Store} store
+ * @returns {Promise<void>}
  */
-export function removeCorruptedAnnotations(store) {
+export async function removeCorruptedAnnotations(store) {
   const { items } = readItems(store);
   const valid = [];
   for (const item of items) {

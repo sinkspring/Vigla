@@ -31,7 +31,7 @@ import { parseRoute, routeHref } from "./state/route.js";
 import { validateAnnotation, withDefaults } from "./domain/annotation.js";
 import { showErrors, showWarnings } from "./ui/annotations.js";
 
-const stored = listAnnotations(window.localStorage);
+const stored = await listAnnotations(window.localStorage);
 
 let state = {
   rows: [],
@@ -575,8 +575,9 @@ function focusNotes() {
  * a warning under each field that `withDefaults` resets (ADR-021).
  *
  * @param {HTMLFormElement} form
+ * @returns {Promise<void>}
  */
-function saveFormAnnotation(form) {
+async function saveFormAnnotation(form) {
   const draft = readDraft(form);
   const { errors, warnings } = validateAnnotation(draft);
   if (Object.keys(errors).length > 0) {
@@ -600,7 +601,7 @@ function saveFormAnnotation(form) {
     };
     state.annotations.push(annotation);
   }
-  saveAnnotation(window.localStorage, annotation);
+  await saveAnnotation(window.localStorage, annotation);
 
   state.editingId = null;
   state.formOpen = false;
@@ -614,8 +615,9 @@ function saveFormAnnotation(form) {
  * @param {string} action - `"create"`, `"edit"`, `"cancel"`, `"delete"` or
  * `"remove-corrupted"`
  * @param {string} [id] - The annotation an Edit button belongs to
+ * @returns {Promise<void>}
  */
-function runAnnotationAction(action, id) {
+async function runAnnotationAction(action, id) {
   if (action === "create") {
     state.editingId = null;
     state.formOpen = true;
@@ -627,7 +629,7 @@ function runAnnotationAction(action, id) {
     state.formOpen = false;
   } else if (action === "delete") {
     if (!window.confirm("Delete this note?")) return;
-    deleteAnnotation(window.localStorage, state.editingId);
+    await deleteAnnotation(window.localStorage, state.editingId);
     state.annotations = state.annotations.filter(
       (a) => a.id !== state.editingId,
     );
@@ -635,7 +637,7 @@ function runAnnotationAction(action, id) {
     state.formOpen = false;
   } else if (action === "remove-corrupted") {
     if (!window.confirm("Remove corrupted notes?")) return;
-    removeCorruptedAnnotations(window.localStorage);
+    await removeCorruptedAnnotations(window.localStorage);
     state.annotationsCorrupted = false;
   }
   renderScreen();
