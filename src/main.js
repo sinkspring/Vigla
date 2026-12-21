@@ -160,7 +160,8 @@ function renderRates() {
 
 /** Updates the currency selector state and the note beside it. */
 function updateCurrencyControls() {
-  currencyBlock.hidden = state.load.status !== "loaded";
+  currencyBlock.hidden =
+    state.load.status !== "loaded" || state.screen.name === "notFound";
   currencySelect.disabled = state.rates.status === "loading";
   currencySelect.value = state.currency;
   const note = ratesNoteText(state);
