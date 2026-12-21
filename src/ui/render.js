@@ -239,8 +239,23 @@ function renderCampaignHeader(id, label) {
   network.textContent = `Network: ${networkOf(id)}`;
 
   const header = document.createElement("header");
-  header.append(backLink(), screenHeading(label), network);
+  const currencySlot = document.createElement("div");
+  currencySlot.className = "campaign-currency";
+  header.append(backLink(), currencySlot, screenHeading(label), network);
   return header;
+}
+
+/** Currency and rate for `buildTable`; only loaded rates can switch from USD (ADR-028). */
+function currencyOptions(state) {
+  const rate = state.rate?.rates.EUR;
+  if (
+    state.rates.status !== "loaded" ||
+    state.currency !== "EUR" ||
+    rate == null
+  ) {
+    return { currency: "USD", rate: null };
+  }
+  return { currency: "EUR", rate };
 }
 
 /** Campaign screen: header with network name, one row per day with its notes marked, then the notes; not found when nothing knows the id.
@@ -257,7 +272,10 @@ function renderCampaign(state, root) {
   }
 
   const annotations = annotationsFor(state.annotations, id);
-  const table = buildTable(state.rows, campaignTableOptions(state, id));
+  const table = buildTable(state.rows, {
+    ...campaignTableOptions(state, id),
+    ...currencyOptions(state),
+  });
   document.title = `${label} · Vigla`;
   root.replaceChildren(
     renderCampaignHeader(id, label),
@@ -292,7 +310,10 @@ function renderNotFound(root) {
  * @param {HTMLElement} root - Container the table goes into
  */
 function renderList(state, root) {
-  const table = buildTable(state.rows, tableOptions(state));
+  const table = buildTable(state.rows, {
+    ...tableOptions(state),
+    ...currencyOptions(state),
+  });
   document.title = "Vigla - UA Dashboard";
   const content = [];
   if (state.uploadReport) content.push(renderUploadReport(state.uploadReport));
@@ -346,7 +367,7 @@ function renderLoad(load, root, parsing = false) {
  * link waits for the data instead of showing Not found. On `failed` and `empty`,
  * an upload report is shown below the load view.
  *
- * @param {Object} state - App state: `load`, `rows`, `campaigns`, `asOf`, `view`, `screen`, `annotations`, `annotationsCorrupted`, `uploadReport`
+ * @param {Object} state - App state: `load`, `rates`, `rate`, `currency`, `rows`, `campaigns`, `asOf`, `view`, `screen`, `annotations`, `annotationsCorrupted`, `uploadReport`
  * @param {HTMLElement} root - Container the screen goes into
  */
 export function render(state, root) {

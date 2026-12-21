@@ -1,5 +1,6 @@
 import "./styles.css";
 import { fetchJson } from "./data/http.js";
+import { fetchRates } from "./data/rates.js";
 import { SOURCES } from "./domain/mappings.js";
 import {
   deleteAnnotation,
@@ -10,7 +11,16 @@ import {
 import { importCsvParts, mergeRows } from "./domain/import.js";
 import { networkOf } from "./domain/metrics.js";
 import { currentSort, defaultView, nextSort } from "./state/view.js";
-import { failed, initialLoad, loaded, startLoading } from "./state/load.js";
+import {
+  failed,
+  initialLoad,
+  initialRates,
+  loaded,
+  ratesFailed,
+  ratesLoaded,
+  startLoading,
+  startRatesLoading,
+} from "./state/load.js";
 import { render } from "./ui/render.js";
 import { parseRoute } from "./state/route.js";
 import { validateAnnotation, withDefaults } from "./domain/annotation.js";
@@ -25,7 +35,10 @@ let state = {
   fields: null,
   source: "sample",
   load: initialLoad,
+  rates: initialRates,
+  rate: null,
   view: structuredClone(defaultView),
+  currency: "USD",
   screen: null,
   annotations: stored.annotations,
   annotationsCorrupted: stored.corrupted,
@@ -40,6 +53,10 @@ const networkSelect = document.querySelector("#networkFilter");
 const fromInput = document.querySelector("#fromDate");
 const toInput = document.querySelector("#toDate");
 const searchInput = document.querySelector("#nameSearch");
+const currencySelect = document.querySelector("#currency");
+const currencyBlock = document.querySelector("#currencyControls");
+const currencyHome = document.querySelector("#currencySlot");
+const ratesNote = document.querySelector("#ratesNote");
 const csvSource = document.querySelector("#csvSource");
 const exportDateInput = document.querySelector("#exportDate");
 const csvInput = document.querySelector("#csvFile");
@@ -52,6 +69,7 @@ csvSource.replaceChildren(
 );
 
 let exportDateEdited = false;
+let refocusCurrency = false;
 
 /** Sets the export-date cap to today and its default when the manager has
  * not chosen another date. Keeps a chosen date across uploads.
@@ -89,6 +107,16 @@ searchInput.addEventListener("input", (event) => {
   renderScreen();
 });
 
+currencySelect.addEventListener("change", (event) => {
+  state = { ...state, currency: event.target.value };
+  if (state.rates.status === "loaded") {
+    renderScreen();
+  } else {
+    refocusCurrency = document.activeElement === currencySelect;
+    loadRates();
+  }
+});
+
 csvInput.addEventListener("change", (event) => {
   const file = event.target.files[0];
   if (file) {
@@ -110,7 +138,61 @@ function renderScreen() {
   uploadBlock.hidden =
     !onList ||
     (status !== "loaded" && status !== "empty" && status !== "failed");
+  currencyBlock.hidden = status !== "loaded";
+  currencySelect.disabled = state.rates.status === "loading";
+  currencySelect.value = state.currency;
+  const note = ratesNoteText(state);
+  if (ratesNote.textContent !== note) ratesNote.textContent = note;
   render(state, table);
+  placeCurrency();
+  if (refocusCurrency && state.rates.status !== "loading") {
+    refocusCurrency = false;
+    if (document.activeElement === document.body) currencySelect.focus();
+  }
+}
+
+/** Puts the currency block under the search or the campaign back link. */
+function placeCurrency() {
+  const slot = table.querySelector(".campaign-currency");
+  (slot ?? currencyHome).append(currencyBlock);
+}
+
+/** The note beside the currency selector: loading, failure, or the euro rate and credit line. */
+function ratesNoteText(state) {
+  if (state.rates.status === "loading") {
+    return "Loading ER. Showing USD.";
+  }
+  if (state.rates.status === "failed") {
+    return `${state.rates.error} Showing USD. Choose EUR to try again.`;
+  }
+  if (
+    state.rates.status === "loaded" &&
+    state.rate &&
+    state.currency === "EUR"
+  ) {
+    return `EUR at ${state.rate.date} rate. ER: Frankfurter (frankfurter.dev)`;
+  }
+  return "";
+}
+
+/** Fetches USD→EUR rates for the current export date; a late answer for an old date is ignored. */
+function loadRates() {
+  const requestedDate = latestAsOf(state.asOf);
+  state = { ...startRatesLoading(state), rate: null };
+  renderScreen();
+
+  fetchRates({ base: "USD", quotes: ["EUR"], date: requestedDate }).then(
+    (data) => {
+      if (latestAsOf(state.asOf) !== requestedDate) return;
+      state = { ...ratesLoaded(state), rate: data };
+      renderScreen();
+    },
+    (error) => {
+      if (latestAsOf(state.asOf) !== requestedDate) return;
+      state = { ...ratesFailed(state, error), currency: "USD" };
+      renderScreen();
+    },
+  );
 }
 
 /** Fills the controls that depend on the loaded dataset: the network options,
@@ -159,7 +241,7 @@ function loadSample() {
         asOf: asOfForRows(data.rows, data.asOf),
       });
       fillControls();
-      renderScreen();
+      loadRates();
     } catch (error) {
       showFailure(error);
     }
@@ -366,7 +448,7 @@ async function uploadCsv(file, source, exportDate) {
       uploadReport,
     };
     fillControls();
-    renderScreen();
+    loadRates();
     focusUploadReport();
   } finally {
     csvInput.value = "";

@@ -23,6 +23,16 @@
         <label for="nameSearch">Campaign</label>
         <input type="search" id="nameSearch" />
       </search>
+      <div id="currencySlot">
+        <div class="currency" id="currencyControls" hidden>
+          <label for="currency">Currency</label>
+          <select id="currency">
+            <option value="USD">USD</option>
+            <option value="EUR">EUR</option>
+          </select>
+          <p class="rates-note" id="ratesNote" role="status"></p>
+        </div>
+      </div>
       <div class="upload" data-screen="list">
         <label for="csvSource" hidden>Source</label>
         <select id="csvSource" hidden></select>
