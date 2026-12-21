@@ -24,8 +24,8 @@ function formatError(url, message) {
 /**
  * Fetches one day's exchange rates from Frankfurter v2.
  *
- * Returns the rate date reported by the API, which can be earlier than the
- * requested date, and one rate per requested quote currency.
+ * Returns the rate date reported by the API (the first record's date when
+ * quote currencies report different days), and one rate per requested quote.
  *
  * @param {{ base: string, quotes: Array<string>, date: string }} request - e.g. `{ base: "USD", quotes: ["EUR"], date: "2026-12-18" }`
  * @param {typeof fetch} [fetchFn] - a stand-in in tests, so no network is used
@@ -58,9 +58,6 @@ export async function fetchRates(request, fetchFn = fetch) {
       throw formatError(href, "The rates answer has an invalid date");
     }
     if (rateDate === null) rateDate = record.date;
-    else if (record.date !== rateDate) {
-      throw formatError(href, "The rates answer has more than one date");
-    }
     if (
       typeof record.rate !== "number" ||
       !Number.isFinite(record.rate) ||

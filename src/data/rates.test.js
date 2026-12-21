@@ -138,6 +138,22 @@ describe("fetchRates", () => {
     expect(error.kind).toBe("format");
   });
 
+  test("records with different dates are accepted with the first date", async () => {
+    const twoQuotes = { ...request, quotes: ["EUR", "GBP"] };
+    const { fn } = fakeFetch(
+      jsonResponse([
+        rateRecord(),
+        rateRecord({ date: "2026-12-17", quote: "GBP", rate: 0.78144 }),
+      ]),
+    );
+
+    await expect(fetchRates(twoQuotes, fn)).resolves.toEqual({
+      base: "USD",
+      date: "2026-12-18",
+      rates: { EUR: 0.93369, GBP: 0.78144 },
+    });
+  });
+
   test("the URL requests the base, quotes and date", async () => {
     const { fn, calls } = fakeFetch(jsonResponse([rateRecord()]));
 
