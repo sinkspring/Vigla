@@ -1,19 +1,19 @@
-import { buildTable } from "../domain/table.js";
-import { formatMetric } from "../domain/format.js";
-import { networkOf } from "../domain/metrics.js";
 import {
+  buildTable,
   campaignLabel,
   campaignTableOptions,
   currentSort,
+  formatMetric,
+  networkOf,
   tableOptions,
-} from "../state/view.js";
-import { routeHref } from "../state/route.js";
+} from "../entities/campaign/index.js";
+import { renderUploadReport } from "../features/upload-csv/index.js";
 import {
   annotatedDates,
   annotationsFor,
   renderAnnotations,
-} from "./annotations.js";
-import { renderUploadReport } from "./upload.js";
+} from "../pages/campaign/index.js";
+import { routeHref } from "../shared/routes/route.js";
 
 const LIST_TEXT_COLUMNS = [
   { key: "label", label: "Campaigns" },

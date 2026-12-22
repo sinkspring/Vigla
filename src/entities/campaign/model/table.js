@@ -1,5 +1,5 @@
 import * as metrics from "./metrics.js";
-import * as sorting from "./sorting.js";
+import * as sorting from "../../../shared/lib/sorting.js";
 import * as format from "./format.js";
 
 /** Cells with less coverage than this are blank (ADR-012). */

@@ -112,3 +112,13 @@
   - Uploads: a file-level problem or an upload with no accepted rows restores the previous data and status, but the screen, the annotations and the `annotationsCorrupted` stay as they are when the upload ends
   - If a successful upload does not include the open campaign, the screen returns to the list and the upload report notes "The campaign you had open is not in this upload."
   - Accepted costs: one rate date per dataset; a new dataset or export date needs a new request; the race is checked by hand, not by a test
+- ADR-031 — Folder structure: Feature-Sliced Design with five layers, from top to bottom `app`, `pages`, `features`, `entities`, `shared`; a file imports only from the layers below its own
+  - Slices: `pages/campaign-list`, `pages/campaign`, `pages/not-found`, `features/upload-csv`, `features/currency`, `entities/campaign`, `entities/annotation`. A slice is imported only through its `index.js` and never imports another slice of its own layer
+  - Code used by one page stays in that page (the notes section is in `pages/campaign`). It becomes a feature when a second page needs it, like the upload report and the currency selector
+  - Segments: `model` holds logic, `ui` builds and changes the DOM, `api` talks to the network and browser storage. `ui` doesn't import `api`. `model`, `app/store`, `shared/lib` and `shared/routes` are pure: no DOM, address, storage or network
+  - Difference from FSD: files in `shared` are imported directly, without an `index.js`, because each file is one small library
+  - Accepted costs: every slice has an `index.js` to keep up to date; importing one function from a slice also loads its `ui` files, so those must not touch the DOM while loading; ESLint reads import paths only, so it doesn't notice DOM code reached through an `index.js`
+- ADR-032 — Export style: one `export { … }` list at the end of each file, constants and classes included
+  - The end of the file shows everything the module exposes
+  - An `index.js` holds only `export { … } from "…"` lists
+  - Accepted costs: the list is away from the declarations, so adding or renaming an export changes two places

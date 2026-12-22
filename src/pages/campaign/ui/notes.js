@@ -1,4 +1,4 @@
-import { KINDS } from "../domain/annotation.js";
+import { KINDS } from "../../../entities/annotation/index.js";
 
 /**
  * The annotations a campaign screen shows: its own and the global ones

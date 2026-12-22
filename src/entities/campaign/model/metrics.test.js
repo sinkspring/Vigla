@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { fixture, asOf } from "../data/fixture.js";
+import { fixture, asOf } from "./fixture.js";
 import {
   sumBy,
   sumByFunc,

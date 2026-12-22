@@ -9,7 +9,7 @@ import {
   startLoading,
   startRatesLoading,
 } from "./load.js";
-import { HttpError } from "../data/http.js";
+import { HttpError } from "../../../shared/api/http.js";
 
 const notLoaded = { load: initialLoad };
 

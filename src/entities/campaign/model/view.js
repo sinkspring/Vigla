@@ -1,5 +1,5 @@
-import { matchesName, networkOf } from "../domain/metrics.js";
-import { visibleColumns } from "../domain/table.js";
+import { matchesName, networkOf } from "./metrics.js";
+import { visibleColumns } from "./table.js";
 
 const defaultView = {
   columns: [

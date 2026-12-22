@@ -1,35 +1,37 @@
 import "./styles.css";
-import { fetchJson } from "./data/http.js";
-import { fetchRates } from "./data/rates.js";
-import { SOURCES } from "./domain/mappings.js";
 import {
   deleteAnnotation,
   listAnnotations,
   removeCorruptedAnnotations,
   saveAnnotation,
-} from "./data/storage.js";
-import { importCsvParts, mergeRows } from "./domain/import.js";
-import { networkOf } from "./domain/metrics.js";
+  validateAnnotation,
+  withDefaults,
+} from "../entities/annotation/index.js";
 import {
   campaignLabel,
   currentSort,
   defaultView,
-  nextSort,
-} from "./state/view.js";
-import {
   failed,
   initialLoad,
   initialRates,
   loaded,
+  networkOf,
+  nextSort,
   ratesFailed,
   ratesLoaded,
   startLoading,
   startRatesLoading,
-} from "./state/load.js";
-import { render, updateTable } from "./ui/render.js";
-import { parseRoute, routeHref } from "./state/route.js";
-import { validateAnnotation, withDefaults } from "./domain/annotation.js";
-import { showErrors, showWarnings } from "./ui/annotations.js";
+} from "../entities/campaign/index.js";
+import { fetchRates } from "../features/currency/index.js";
+import {
+  importCsvParts,
+  mergeRows,
+  SOURCES,
+} from "../features/upload-csv/index.js";
+import { showErrors, showWarnings } from "../pages/campaign/index.js";
+import { fetchJson } from "../shared/api/http.js";
+import { parseRoute, routeHref } from "../shared/routes/route.js";
+import { render, updateTable } from "./render.js";
 
 const stored = await listAnnotations(window.localStorage);
 

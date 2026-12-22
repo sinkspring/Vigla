@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { HttpError } from "./http.js";
+import { HttpError } from "../../../shared/api/http.js";
 import { fetchRates } from "./rates.js";
 
 /** A `fetch` stand-in: answers with the next prepared response, or throws. */

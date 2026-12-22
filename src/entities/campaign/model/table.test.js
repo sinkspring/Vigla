@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { fixture, asOf, campaigns } from "../data/fixture.js";
+import { fixture, asOf, campaigns } from "./fixture.js";
 import { networkOf } from "./metrics.js";
 import { buildTable } from "./table.js";
 

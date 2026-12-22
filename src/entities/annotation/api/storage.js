@@ -1,4 +1,4 @@
-import { validateAnnotation, withDefaults } from "../domain/annotation.js";
+import { validateAnnotation, withDefaults } from "../model/annotation.js";
 
 /** Where annotations live; these keys are known only to this module (ADR-023). */
 const STORAGE_KEY = "vigla:annotations";

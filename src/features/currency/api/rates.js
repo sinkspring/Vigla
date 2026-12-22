@@ -1,4 +1,4 @@
-import { fetchJson, HttpError } from "./http.js";
+import { fetchJson, HttpError } from "../../../shared/api/http.js";
 
 const RATES_URL = "https://api.frankfurter.dev/v2/rates";
 

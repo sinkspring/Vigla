@@ -1,7 +1,6 @@
-import { parseCsvInfo, splitCsv } from "./csv.js";
+import { parseCsvInfo, splitCsv } from "../../../shared/lib/csv.js";
 import { HEADER_MAPPINGS } from "./mappings.js";
-import { parseRow } from "./row.js";
-import { networkOf } from "./metrics.js";
+import { networkOf, parseRow } from "../../../entities/campaign/index.js";
 
 /** Source value whose file uses Vigla's canonical headers with no prefixing. */
 const CANONICAL_SOURCE = "vigla";

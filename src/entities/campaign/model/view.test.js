@@ -7,8 +7,8 @@ import {
   campaignLabel,
   nextSort,
 } from "./view.js";
-import { buildTable } from "../domain/table.js";
-import { fixture, asOf, campaigns } from "../data/fixture.js";
+import { buildTable } from "./table.js";
+import { fixture, asOf, campaigns } from "./fixture.js";
 
 test("view survives a JSON round trip", () => {
   expect(JSON.parse(JSON.stringify(defaultView))).toEqual(defaultView);
