@@ -1,5 +1,3 @@
-export { campaigns, fixture, asOf };
-
 const asOf = "2026-11-05";
 
 const campaigns = [
@@ -11438,3 +11436,5 @@ const fixture = [
     revD30: null,
   },
 ];
+
+export { campaigns, fixture, asOf };

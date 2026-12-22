@@ -148,7 +148,7 @@ function toAnnotation(item) {
  * @param {Store} store
  * @returns {Promise<{ annotations: Object[], corrupted: boolean }>}
  */
-export async function listAnnotations(store) {
+async function listAnnotations(store) {
   const { items, corrupted } = readItems(store);
   const annotations = [];
   let badData = corrupted;
@@ -173,7 +173,7 @@ export async function listAnnotations(store) {
  * @param {Object} annotation
  * @returns {Promise<void>}
  */
-export async function saveAnnotation(store, annotation) {
+async function saveAnnotation(store, annotation) {
   const normalized = toAnnotation(annotation);
   if (normalized === null) return;
 
@@ -192,7 +192,7 @@ export async function saveAnnotation(store, annotation) {
  * @param {string} id
  * @returns {Promise<void>}
  */
-export async function deleteAnnotation(store, id) {
+async function deleteAnnotation(store, id) {
   const { items } = readItems(store);
   const remaining = items.filter((item) => item?.id !== id);
   if (remaining.length === items.length) return;
@@ -207,7 +207,7 @@ export async function deleteAnnotation(store, id) {
  * @param {Store} store
  * @returns {Promise<void>}
  */
-export async function removeCorruptedAnnotations(store) {
+async function removeCorruptedAnnotations(store) {
   const { items } = readItems(store);
   const valid = [];
   for (const item of items) {
@@ -216,3 +216,10 @@ export async function removeCorruptedAnnotations(store) {
   }
   write(store, valid);
 }
+
+export {
+  listAnnotations,
+  saveAnnotation,
+  deleteAnnotation,
+  removeCorruptedAnnotations,
+};

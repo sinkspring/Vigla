@@ -8,7 +8,7 @@ import { KINDS } from "../../../entities/annotation/index.js";
  * @param {string} campaignId - Id of the campaign whose screen is shown
  * @returns {Object[]}
  */
-export function annotationsFor(annotations, campaignId) {
+function annotationsFor(annotations, campaignId) {
   return annotations
     .filter((a) => a.campaignId === campaignId || a.campaignId === null)
     .sort((a, b) => b.date.localeCompare(a.date));
@@ -21,7 +21,7 @@ export function annotationsFor(annotations, campaignId) {
  * @param {Object[]} annotations
  * @returns {Set<string>} `"YYYY-MM-DD"` strings
  */
-export function annotatedDates(annotations) {
+function annotatedDates(annotations) {
   const dates = new Set();
   for (const { date, endDate } of annotations) {
     dates.add(date);
@@ -278,7 +278,7 @@ function annotationForm(annotation) {
  * @param {HTMLFormElement} form
  * @param {Object<string, string>} errors - `errors` from `validateAnnotation`
  */
-export function showErrors(form, errors) {
+function showErrors(form, errors) {
   clearMessages(form, "error");
   for (const [name, message] of Object.entries(errors)) {
     addMessage(form.elements[name], message, "error");
@@ -296,7 +296,7 @@ export function showErrors(form, errors) {
  * @param {HTMLFormElement} form
  * @param {Object<string, string>} warnings - `warnings` from `validateAnnotation`
  */
-export function showWarnings(form, warnings) {
+function showWarnings(form, warnings) {
   clearMessages(form, "warning");
   for (const [name, message] of Object.entries(warnings)) {
     addMessage(
@@ -320,7 +320,7 @@ export function showWarnings(form, warnings) {
  * @param {boolean} [state.corrupted] - Some stored annotations could not be read
  * @returns {HTMLElement}
  */
-export function renderAnnotations(
+function renderAnnotations(
   annotations,
   { editingId = null, open = false, corrupted = false } = {},
 ) {
@@ -371,3 +371,11 @@ export function renderAnnotations(
   }
   return section;
 }
+
+export {
+  annotationsFor,
+  annotatedDates,
+  showErrors,
+  showWarnings,
+  renderAnnotations,
+};

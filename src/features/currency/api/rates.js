@@ -32,7 +32,7 @@ function formatError(url, message) {
  * @returns {Promise<{ base: string, date: string, rates: Object<string, number> }>}
  * @throws {HttpError} With kind `network`, `status` or `format`
  */
-export async function fetchRates(request, fetchFn = fetch) {
+async function fetchRates(request, fetchFn = fetch) {
   const { base, quotes, date } = request;
   const url = new URL(RATES_URL);
   url.searchParams.set("base", base);
@@ -77,3 +77,5 @@ export async function fetchRates(request, fetchFn = fetch) {
 
   return { base, date: rateDate, rates };
 }
+
+export { fetchRates };

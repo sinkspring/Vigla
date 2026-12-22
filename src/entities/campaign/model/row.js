@@ -109,7 +109,7 @@ function parseField(field, text, kind, required) {
  * @param {number} lineNumber - Line the record starts on
  * @returns {{ ok: true, row: Object } | { ok: false, problems: { line: number, field: string, reason: string }[] }}
  */
-export function parseRow(record, lineNumber) {
+function parseRow(record, lineNumber) {
   const problems = [];
   const row = {};
 
@@ -143,3 +143,5 @@ export function parseRow(record, lineNumber) {
   if (problems.length > 0) return { ok: false, problems };
   return { ok: true, row };
 }
+
+export { parseRow };

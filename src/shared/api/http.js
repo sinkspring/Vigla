@@ -2,7 +2,7 @@
  * A failed `fetchJson` call: which of the three failures it was, plus the URL
  * and, when the server answered, the status.
  */
-export class HttpError extends Error {
+class HttpError extends Error {
   /**
    * @param {"network" | "status" | "format"} kind
    * @param {string} message
@@ -29,7 +29,7 @@ export class HttpError extends Error {
  * @param {typeof fetch} [fetchFn] - a stand-in in tests, so no network is used
  * @returns {Promise<unknown>}
  */
-export async function fetchJson(url, fetchFn = fetch) {
+async function fetchJson(url, fetchFn = fetch) {
   let response;
   try {
     response = await fetchFn(url, { headers: { Accept: "application/json" } });
@@ -54,3 +54,5 @@ export async function fetchJson(url, fetchFn = fetch) {
     });
   }
 }
+
+export { HttpError, fetchJson };

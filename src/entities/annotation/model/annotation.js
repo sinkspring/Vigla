@@ -8,7 +8,7 @@ const MAX_DATE = Temporal.PlainDate.from("2050-12-31");
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Every kind an annotation can have (docs/domain.md, section 5). */
-export const KINDS = new Set([
+const KINDS = new Set([
   "bid",
   "budget",
   "creative",
@@ -102,7 +102,7 @@ function isValidCountries(countries) {
  * @param {AnnotationDraft} draft
  * @returns {AnnotationValidation}
  */
-export function validateAnnotation(draft) {
+function validateAnnotation(draft) {
   const errors = {};
   const warnings = {};
 
@@ -144,7 +144,7 @@ export function validateAnnotation(draft) {
  * @param {Object<string, string>} warnings - The warnings from {@link validateAnnotation}
  * @returns {AnnotationDraft}
  */
-export function withDefaults(draft, warnings) {
+function withDefaults(draft, warnings) {
   const result = { ...draft };
   if (Array.isArray(draft.countries)) result.countries = [...draft.countries];
   for (const field of Object.keys(warnings)) {
@@ -155,3 +155,5 @@ export function withDefaults(draft, warnings) {
   }
   return result;
 }
+
+export { KINDS, validateAnnotation, withDefaults };

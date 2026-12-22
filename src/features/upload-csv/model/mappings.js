@@ -4,7 +4,7 @@
  * network's mapping from HEADER_MAPPINGS and prefixes bare campaign ids with
  * its name.
  */
-export const SOURCES = [
+const SOURCES = [
   { value: "vigla", label: "Vigla names" },
   { value: "applovin", label: "AppLovin" },
   { value: "google", label: "Google" },
@@ -25,7 +25,7 @@ export const SOURCES = [
  * every network. For now every network uses the canonical Vigla headers
  * through the shared fallback in import.js; no network has aliases yet.
  */
-export const HEADER_MAPPINGS = {
+const HEADER_MAPPINGS = {
   applovin: {},
   google: {},
   unity: {},
@@ -36,3 +36,5 @@ export const HEADER_MAPPINGS = {
   moloco: {},
   liftoff: {},
 };
+
+export { SOURCES, HEADER_MAPPINGS };

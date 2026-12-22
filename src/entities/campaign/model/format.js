@@ -1,5 +1,5 @@
 /** Currencies the dashboard can display (ADR-028). */
-export const SUPPORTED_CURRENCIES = new Set(["USD", "EUR"]);
+const SUPPORTED_CURRENCIES = new Set(["USD", "EUR"]);
 
 const FORMATTERS = {
   // `#,##0`: installs.
@@ -62,7 +62,7 @@ function moneyFormatter(format, currency) {
  * @param {"USD" | "EUR"} [currency="USD"] - Display currency; non-money formats are not converted
  * @returns {string} e.g. "$4.02", "€1,235", "21.3%", "—"
  */
-export function formatMetric(value, format, currency = "USD") {
+function formatMetric(value, format, currency = "USD") {
   if (!SUPPORTED_CURRENCIES.has(currency)) {
     throw new Error(`Unknown currency: ${currency}`);
   }
@@ -74,3 +74,5 @@ export function formatMetric(value, format, currency = "USD") {
   if (value == null || !Number.isFinite(value)) return "—";
   return formatter.format(value);
 }
+
+export { SUPPORTED_CURRENCIES, formatMetric };

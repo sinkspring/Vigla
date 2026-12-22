@@ -44,7 +44,7 @@ function appendNotes(section, notes) {
  * @param {{ok: true, accepted: number, rejected: Array<Object>, notes: string[], campaigns: string[]} | {ok: false, problems: Array<Object>, notes: string[]}} report
  * @returns {HTMLElement}
  */
-export function renderUploadReport(report) {
+function renderUploadReport(report) {
   const section = document.createElement("section");
   section.className = "upload-report";
   section.setAttribute("aria-labelledby", "upload-report-heading");
@@ -101,3 +101,5 @@ export function renderUploadReport(report) {
   appendNotes(section, report.notes);
   return section;
 }
+
+export { renderUploadReport };

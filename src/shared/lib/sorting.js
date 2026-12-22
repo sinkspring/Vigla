@@ -5,7 +5,7 @@
  * @param {"asc" | "desc"} [direction="asc"]
  * @returns {(a: Object, b: Object) => number} Negative if a goes first, positive if b goes first, 0 to keep order
  */
-export function compareBy(getValue, direction = "asc") {
+function compareBy(getValue, direction = "asc") {
   const sign = direction === "desc" ? -1 : 1;
   return (a, b) => {
     const x = getValue(a);
@@ -27,6 +27,8 @@ export function compareBy(getValue, direction = "asc") {
  * @param {"asc" | "desc"} [direction="asc"]
  * @returns {Array<Object>}
  */
-export function sortRows(rows, getValue, direction = "asc") {
+function sortRows(rows, getValue, direction = "asc") {
   return rows.toSorted(compareBy(getValue, direction));
 }
+
+export { compareBy, sortRows };

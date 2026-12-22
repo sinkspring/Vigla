@@ -82,7 +82,7 @@ function fieldsOf(headers, cells) {
  * @param {string} text - the whole file
  * @returns {{ headers: string[], records: { line: number, fields: Object<string, string> }[], delimiter: string, quoteLine: number | null }}
  */
-export function parseCsvInfo(text) {
+function parseCsvInfo(text) {
   const source = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const delimiter = delimiterOf(source);
 
@@ -188,7 +188,7 @@ export function parseCsvInfo(text) {
  * @param {string} text - the whole file
  * @returns {{ headers: string[], records: { line: number, fields: Object<string, string> }[] }}
  */
-export function parseCsv(text) {
+function parseCsv(text) {
   const { headers, records } = parseCsvInfo(text);
   return { headers, records };
 }
@@ -258,7 +258,7 @@ function* recordSpans(source, delimiter) {
  * @param {number} [maxLength] - character cap per part
  * @returns {Generator<{ text: string, lineOffset: number }>}
  */
-export function* splitCsv(text, maxLength = Infinity) {
+function* splitCsv(text, maxLength = Infinity) {
   if (maxLength === Infinity) {
     yield { text, lineOffset: 0 };
     return;
@@ -316,3 +316,5 @@ export function* splitCsv(text, maxLength = Infinity) {
     yield { text: source, lineOffset: 0 };
   }
 }
+
+export { parseCsvInfo, parseCsv, splitCsv };

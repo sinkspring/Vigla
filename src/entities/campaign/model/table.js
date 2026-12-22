@@ -144,7 +144,7 @@ function sourceFields(source, n) {
  * @param {Array<string>} fields - DailyRow field names present in the dataset
  * @returns {Array<Object>} Resolved columns that are shown (see resolveColumn)
  */
-export function visibleColumns(columns, fields) {
+function visibleColumns(columns, fields) {
   const present = new Set(fields);
   return columns
     .map(resolveColumn)
@@ -239,7 +239,7 @@ function sortValueOf(column, columnDefs, attributes) {
  * @returns {{columns: Array<{key: string, label: string}>, rows: Array<{key: string, label: string, attributes: Object, cells: Object}>, total: {key: string, label: string, attributes: Object, cells: Object}}}
  * @throws {Error} If a column names an unknown metric, `sort.column` matches no column key or attribute, or the currency/rate pair is invalid
  */
-export function buildTable(
+function buildTable(
   rows,
   {
     keyFunc,
@@ -317,3 +317,5 @@ export function buildTable(
     },
   };
 }
+
+export { visibleColumns, buildTable };

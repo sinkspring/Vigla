@@ -347,7 +347,7 @@ function renderList(state, root) {
  * @param {Object} state - App state
  * @param {HTMLElement} root - Container holding the current screen
  */
-export function updateTable(state, root) {
+function updateTable(state, root) {
   const oldTable = root.querySelector("table");
   if (!oldTable) return;
 
@@ -425,7 +425,7 @@ function renderLoad(load, root, parsing = false) {
  * @param {Object} state - App state: `load`, `rates`, `rate`, `currency`, `rows`, `campaigns`, `asOf`, `view`, `screen`, `annotations`, `annotationsCorrupted`, `uploadReport`
  * @param {HTMLElement} root - Container the screen goes into
  */
-export function render(state, root) {
+function render(state, root) {
   const status = state.load.status;
   if (state.screen.name === "notFound") renderNotFound(root);
   else if (status !== "loaded") {
@@ -436,3 +436,5 @@ export function render(state, root) {
   } else if (state.screen.name === "campaign") renderCampaign(state, root);
   else renderList(state, root);
 }
+
+export { updateTable, render };

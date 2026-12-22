@@ -129,7 +129,7 @@ const PART_LENGTH = 1_000_000;
  * @param {{ source?: string, maxLength?: number }} [options] - source selector value and part cap
  * @returns {Generator<{ part: number }, Object, void>} Yields part numbers; returns the import result
  */
-export function* importCsvParts(
+function* importCsvParts(
   text,
   { source = CANONICAL_SOURCE, maxLength = PART_LENGTH } = {},
 ) {
@@ -265,7 +265,7 @@ export function* importCsvParts(
  * @param {{ source?: string }} [options] - source selector value
  * @returns {{ ok: true, dataset: { asOf: string | null, fields: string[], campaigns: Array<Object>, rows: Array<Object> }, report: { accepted: number, rejected: Array<Object>, notes: string[] } } | { ok: false, problems: Array<Object>, notes: string[] }}
  */
-export function importCsv(text, options = {}) {
+function importCsv(text, options = {}) {
   const steps = importCsvParts(text, { ...options, maxLength: Infinity });
   let step = steps.next();
   while (!step.done) step = steps.next();
@@ -281,7 +281,7 @@ export function importCsv(text, options = {}) {
  * @param {Array<Object>} incoming - Rows of a new upload
  * @returns {{ rows: Array<Object>, replaced: number }} Merged rows in order and count of replaced rows
  */
-export function mergeRows(current, incoming) {
+function mergeRows(current, incoming) {
   const byKey = new Map(current.map((row) => [rowKey(row), row]));
   let replaced = 0;
   for (const row of incoming) {
@@ -291,3 +291,5 @@ export function mergeRows(current, incoming) {
   }
   return { rows: [...byKey.values()], replaced };
 }
+
+export { importCsvParts, importCsv, mergeRows };
