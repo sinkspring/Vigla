@@ -43,6 +43,11 @@ describe("screen state", () => {
       "loaded",
       { filters: false, upload: false, currency: false },
     ],
+    [
+      { name: "campaign", id: "unity:nope" },
+      "loaded",
+      { filters: false, upload: false, currency: false },
+    ],
   ])("controls for %j while %s", (screen, status, shown) => {
     expect(shownControls(stateOf(screen, status))).toEqual(shown);
   });

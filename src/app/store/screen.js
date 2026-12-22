@@ -31,18 +31,20 @@ function shownScreen(state) {
 
 /** Which controls outside the redrawn area are shown: the filters when the list
  * is on screen with data, the upload block also when the data is empty or
- * failed, the currency block on every screen with data except an unknown address.
+ * failed, the currency block on the list and campaign screens with data, not on
+ * Not found.
  *
- * @param {Object} state - App state: `screen`, `load`
+ * @param {Object} state - App state: `screen`, `load`, `campaigns`, `rows`
  * @returns {{filters: boolean, upload: boolean, currency: boolean}}
  */
 function shownControls(state) {
   const { status } = state.load;
   const onList = state.screen.name === "list";
+  const screen = shownScreen(state);
   return {
     filters: onList && status === "loaded",
     upload: onList && ["loaded", "empty", "failed"].includes(status),
-    currency: status === "loaded" && state.screen.name !== "notFound",
+    currency: screen === "list" || screen === "campaign",
   };
 }
 
