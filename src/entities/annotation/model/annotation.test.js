@@ -118,9 +118,7 @@ describe("validateAnnotation", () => {
       countries: expect.any(String),
     });
   });
-});
 
-describe("proposed", () => {
   test("rejects a date before 2015", () => {
     const result = validateAnnotation(draftWith({ date: "2014-12-31" }));
     expect(result.errors.date).toBe("Date must be between 2015 and 2050");

@@ -70,9 +70,7 @@ describe("fetchJson", () => {
       "application/json",
     );
   });
-});
 
-describe("proposed", () => {
   test("a format error carries the status of the answer", async () => {
     const { fn } = fakeFetch(new Response("<!doctype html><html></html>"));
 

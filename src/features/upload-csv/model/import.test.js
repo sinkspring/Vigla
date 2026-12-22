@@ -154,9 +154,7 @@ describe("importCsv", () => {
       "installs",
     ]);
   });
-});
 
-describe("proposed", () => {
   test("two headers that normalise to one field are a file-level problem", () => {
     const result = importCsv(
       csv(
