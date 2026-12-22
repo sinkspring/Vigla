@@ -1,3 +1,4 @@
+import { latestAsOf, networksIn } from "./dataset.js";
 import { matchesName, networkOf } from "./metrics.js";
 import { visibleColumns } from "./table.js";
 
@@ -132,6 +133,30 @@ function nextSort(sort, column) {
   return { column, direction: TEXT_COLUMNS.includes(column) ? "asc" : "desc" };
 }
 
+/** Fits the filters to a newly loaded dataset: the end date becomes the latest
+ * export date, and a selected network the dataset lacks is cleared.
+ *
+ * @param {Object} state - App state: `rows`, `asOf`, `view`
+ * @returns {Object} A new state
+ */
+function fitFilters(state) {
+  const { filters } = state.view;
+  const networks = networksIn(state.rows);
+  return {
+    ...state,
+    view: {
+      ...state.view,
+      filters: {
+        ...filters,
+        to: latestAsOf(state.asOf),
+        networks: networks.includes(filters.networks[0])
+          ? filters.networks
+          : [],
+      },
+    },
+  };
+}
+
 export {
   defaultView,
   currentSort,
@@ -139,4 +164,5 @@ export {
   campaignTableOptions,
   campaignLabel,
   nextSort,
+  fitFilters,
 };

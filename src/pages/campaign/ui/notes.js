@@ -1,43 +1,6 @@
 import { KINDS } from "../../../entities/annotation/index.js";
 
 /**
- * The annotations a campaign screen shows: its own and the global ones
- * (`campaignId: null`), newest first.
- *
- * @param {Object[]} annotations - All annotations in state
- * @param {string} campaignId - Id of the campaign whose screen is shown
- * @returns {Object[]}
- */
-function annotationsFor(annotations, campaignId) {
-  return annotations
-    .filter((a) => a.campaignId === campaignId || a.campaignId === null)
-    .sort((a, b) => b.date.localeCompare(a.date));
-}
-
-/**
- * Every date these annotations cover: the `date` itself and, for a multi-day
- * annotation, each day up to and including `endDate` (ADR-014).
- *
- * @param {Object[]} annotations
- * @returns {Set<string>} `"YYYY-MM-DD"` strings
- */
-function annotatedDates(annotations) {
-  const dates = new Set();
-  for (const { date, endDate } of annotations) {
-    dates.add(date);
-    if (!endDate) continue;
-
-    const last = Temporal.PlainDate.from(endDate);
-    let day = Temporal.PlainDate.from(date).add({ days: 1 });
-    while (Temporal.PlainDate.compare(day, last) <= 0) {
-      dates.add(day.toString());
-      day = day.add({ days: 1 });
-    }
-  }
-  return dates;
-}
-
-/**
  * A day as the dates are written here: `"2026-10-21"` becomes `"21.10.2026"`.
  *
  * @param {string | Temporal.PlainDate} date
@@ -313,7 +276,7 @@ function showWarnings(form, warnings) {
  * every render (ADR-018), so the app listens on a parent element instead of the
  * form.
  *
- * @param {Object[]} annotations - See {@link annotationsFor}
+ * @param {Object[]} annotations - See annotationsFor
  * @param {Object} [state] - The form's state
  * @param {string | null} [state.editingId] - Id of the annotation being edited
  * @param {boolean} [state.open] - The form is shown
@@ -372,10 +335,34 @@ function renderAnnotations(
   return section;
 }
 
-export {
-  annotationsFor,
-  annotatedDates,
-  showErrors,
-  showWarnings,
-  renderAnnotations,
-};
+/** Reads the form into an annotation draft (ADR-020): dates as
+ * `"YYYY-MM-DD"` strings, an empty end date as `null`, text trimmed, the
+ * checkbox as a boolean.
+ *
+ * @param {HTMLFormElement} form
+ * @returns {Object}
+ */
+function readDraft(form) {
+  const { date, endDate, kind, text, showAddedDate } = form.elements;
+  return {
+    date: date.value,
+    endDate: endDate.value || null,
+    kind: kind.value,
+    text: text.value.trim(),
+    showAddedDate: showAddedDate.checked,
+  };
+}
+
+/** Moves focus into the notes section after a render: the first form field when
+ * the form is open, the Add note button when it is closed.
+ *
+ * @param {HTMLElement} root - Container holding the campaign screen
+ */
+function focusNotes(root) {
+  const target =
+    root.querySelector(".annotation-form input") ??
+    root.querySelector(".annotation-add");
+  target?.focus();
+}
+
+export { showErrors, showWarnings, renderAnnotations, readDraft, focusNotes };

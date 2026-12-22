@@ -1,7 +1,9 @@
 export {
-  annotatedDates,
-  annotationsFor,
-  renderAnnotations,
-  showErrors,
-  showWarnings,
-} from "./ui/notes.js";
+  closeForm,
+  noteFromForm,
+  openForm,
+  putNote,
+  removeNote,
+} from "./model/notes.js";
+export { campaignTable, renderCampaign } from "./ui/campaign.js";
+export { focusNotes, readDraft, showErrors, showWarnings } from "./ui/notes.js";

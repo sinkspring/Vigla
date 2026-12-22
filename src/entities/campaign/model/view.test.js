@@ -6,6 +6,7 @@ import {
   campaignTableOptions,
   campaignLabel,
   nextSort,
+  fitFilters,
 } from "./view.js";
 import { buildTable } from "./table.js";
 import { fixture, asOf, campaigns } from "./fixture.js";
@@ -223,5 +224,39 @@ describe("campaignLabel", () => {
 
   test("an unknown id gives undefined", () => {
     expect(campaignLabel(state, "applovin:nope")).toBeUndefined();
+  });
+});
+
+describe("fitFilters", () => {
+  const rows = [{ campaignId: "unity:1" }, { campaignId: "meta:1" }];
+  const stateWith = (networks) => ({
+    rows,
+    asOf: { unity: "2026-10-02", meta: "2026-10-05" },
+    view: {
+      ...defaultView,
+      filters: { ...defaultView.filters, networks },
+    },
+  });
+
+  test("the end date becomes the latest export date", () => {
+    const old = stateWith([]);
+    expect(fitFilters(old).view.filters.to).toBe("2026-10-05");
+    expect(old.view.filters.to).toBeNull();
+  });
+
+  test("no rows give no end date and no selected network", () => {
+    const empty = { ...stateWith(["unity"]), rows: [], asOf: {} };
+    const { filters } = fitFilters(empty).view;
+    expect(filters.to).toBeNull();
+    expect(filters.networks).toEqual([]);
+  });
+
+  test.each([
+    [["unity"], ["unity"]],
+    [["tiktok"], []],
+    [[], []],
+  ])("selected networks %j become %j", (networks, fitted) => {
+    const { filters } = fitFilters(stateWith(networks)).view;
+    expect(filters.networks).toEqual(fitted);
   });
 });

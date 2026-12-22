@@ -102,4 +102,12 @@ function renderUploadReport(report) {
   return section;
 }
 
-export { renderUploadReport };
+/** Moves focus to the upload report heading so a screen reader announces it.
+ *
+ * @param {HTMLElement} root - Container holding the current screen
+ */
+function focusUploadReport(root) {
+  root.querySelector(".upload-report h2")?.focus();
+}
+
+export { renderUploadReport, focusUploadReport };
