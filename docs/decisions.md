@@ -122,3 +122,17 @@
   - The end of the file shows everything the module exposes
   - An `index.js` holds only `export { … } from "…"` lists
   - Accepted costs: the list is away from the declarations, so adding or renaming an export changes two places
+- ADR-033 — The shape of `setState`: it takes a partial object or a function (previous) => partial
+  - Both results are merged into the state at the top level only
+  - An object is for top-level fields that don't depend on the previous state
+  - Listeners are called synchronously after every `setState`, even if nothing changed, with the current and the previous state (every update creates a new object, so a check would never skip.)
+  - If a listener calls `setState`, the inner round finishes first, and the listeners still waiting get the newest state
+  - Rendering never calls `setState`
+  - The store is created in `main.js`, after the saved notes are read
+- ADR-034 — Error policy: a mix of returned values and thrown errors
+  - Return a result when there can be several problems or part of the data is still usable: CSV rows and files (ADR-026), form input (ADR-021), corrupted notes (ADR-023)
+  - Throw when one operation failed and there is nothing to use: HttpError for network and rates, the browser's DOMException for storage
+  - A catch turns only the error type it expects into a message and rethrows the rest. Before rethrowing, it takes the screen out of its loading state
+  - If a bug appears, it reaches the `error` and `unhandledrejection` handlers, which show a banner with a `Reload` button
+  - Notes are written to storage first and to the state after that; if notes can't be read at startup, the app starts without them and mentions it
+  - Accepted costs: errors are logged only to the console, so nobody is told about a user's failure
