@@ -50,13 +50,19 @@ import {
   showErrors,
   showWarnings,
 } from "../pages/campaign/index.js";
+import { createStore } from "../shared/lib/store.js";
 import { parseRoute, routeHref } from "../shared/routes/route.js";
 import { render, updateTable } from "./render.js";
 import { openScreen, shownControls } from "./store/screen.js";
 import { initialState } from "./store/state.js";
 import { applyUpload, restoreData } from "./store/upload.js";
 
-let state = initialState(await listAnnotations(window.localStorage));
+/** State fields that change only the currency block and the numbers in the table. */
+const CURRENCY_FIELDS = ["currency", "rate", "rates"];
+
+const store = createStore(
+  initialState(await listAnnotations(window.localStorage)),
+);
 
 const table = document.querySelector("#mainContainer");
 const filterBlock = document.querySelector('search[data-screen="list"]');
@@ -81,33 +87,50 @@ let exportDateEdited = false;
 let currencyWasFocused = false;
 let ratesRequestId = 0;
 
-searchInput.value = state.view.search;
+searchInput.value = store.getState().view.search;
 csvSource.replaceChildren(
   ...SOURCES.map((source) => new Option(source.label, source.value)),
 );
 refreshDefaultExportDate();
+store.subscribe(draw);
 
 // Drawing
 
+/** Draws the page after every state change. A change to the currency fields alone
+ * redraws only the table, so the rest of the screen keeps its focus and input.
+ * An update that changes no field redraws the screen: pressing Edit again on the
+ * note being edited resets the form.
+ */
+function draw(state, previous) {
+  const changed = Object.keys(state).filter(
+    (field) => state[field] !== previous[field],
+  );
+  const onlyCurrency =
+    changed.length > 0 &&
+    changed.every((field) => CURRENCY_FIELDS.includes(field));
+  if (onlyCurrency) renderRates(state);
+  else renderScreen(state);
+}
+
 /** Shows the controls that belong to the current screen and renders the screen. */
-function renderScreen() {
+function renderScreen(state) {
   const shown = shownControls(state);
   filterBlock.hidden = !shown.filters;
   uploadBlock.hidden = !shown.upload;
-  renderCurrency();
+  renderCurrency(state);
   render(state, table);
-  settleCurrency();
+  settleCurrency(state);
 }
 
 /** Updates the currency controls and, when data is loaded, only the table. */
-function renderRates() {
-  renderCurrency();
+function renderRates(state) {
+  renderCurrency(state);
   if (state.load.status === "loaded") updateTable(state, table);
-  settleCurrency();
+  settleCurrency(state);
 }
 
 /** Updates the currency block's visibility, selector and note. */
-function renderCurrency() {
+function renderCurrency(state) {
   currency.block.hidden = !shownControls(state).currency;
   fillCurrency(currency, currencyControls(state));
 }
@@ -115,7 +138,7 @@ function renderCurrency() {
 /** Puts the currency block where the drawn screen has room for it, and returns
  * focus to the selector after a rates request if it was focused when disabled.
  */
-function settleCurrency() {
+function settleCurrency(state) {
   placeCurrency(currency, table);
   if (currencyWasFocused && state.rates.status !== "loading") {
     currencyWasFocused = false;
@@ -138,55 +161,53 @@ function refreshDefaultExportDate() {
  * after a failure.
  */
 async function loadSample() {
-  state = startLoading(state);
-  renderScreen();
+  store.setState(startLoading);
   try {
     const sample = await fetchSample();
-    state = loaded(state, sample);
-    showNewData();
+    showNewData((state) => loaded(state, sample));
   } catch (error) {
-    state = failed(state, error);
-    renderScreen();
+    store.setState((state) => failed(state, error));
   }
 }
 
-/** Fits the filters to the data just loaded, then draws it and asks for its rates. */
-function showNewData() {
-  state = fitFilters(state);
-  fillFilters(
-    filterControls,
-    networksIn(state.rows),
-    state.view.filters,
-    latestAsOf(state.asOf),
-  );
-  loadRates({ renderAll: true });
+/** Shows new data: puts it into the state with the filters fitted to it, fills
+ * the filter controls and requests its rates. The data, the filters and the
+ * `loading` rates status go in one `setState`, so the table isn't built for each.
+ *
+ * @param {(state: Object) => Object} addData - Returns the state with the new data
+ */
+function showNewData(addData) {
+  store.setState((previous) => {
+    const next = fitFilters(addData(previous));
+    return latestAsOf(next.asOf) ? startRatesLoading(next) : next;
+  });
+  const { rows, view, asOf } = store.getState();
+  fillFilters(filterControls, networksIn(rows), view.filters, latestAsOf(asOf));
+  loadRates();
 }
 
-/** Fetches USD→EUR rates for the current export date; a late or older answer is ignored. */
-function loadRates({ renderAll = false } = {}) {
-  const date = latestAsOf(state.asOf);
-  if (!date) {
-    if (renderAll) renderScreen();
-    return;
-  }
+/** Fetches USD→EUR rates for the current export date; a late or older answer is
+ * ignored. The caller has already set the rates status to `loading`.
+ */
+function loadRates() {
+  const date = latestAsOf(store.getState().asOf);
+  if (!date) return;
   const requestId = ++ratesRequestId;
-  state = startRatesLoading(state);
-  if (renderAll) renderScreen();
-  else renderRates();
 
   const isCurrent = () =>
-    requestId === ratesRequestId && latestAsOf(state.asOf) === date;
+    requestId === ratesRequestId && latestAsOf(store.getState().asOf) === date;
 
   fetchRates({ base: "USD", quotes: ["EUR"], date }).then(
     (rate) => {
       if (!isCurrent()) return;
-      state = { ...ratesLoaded(state), rate };
-      renderRates();
+      store.setState((state) => ({ ...ratesLoaded(state), rate }));
     },
     (error) => {
       if (!isCurrent()) return;
-      state = { ...ratesFailed(state, error), currency: "USD" };
-      renderRates();
+      store.setState((state) => ({
+        ...ratesFailed(state, error),
+        currency: "USD",
+      }));
     },
   );
 }
@@ -198,7 +219,7 @@ function loadRates({ renderAll = false } = {}) {
  * and shows the report.
  */
 async function uploadCsv(file, source, exportDate) {
-  const previous = state;
+  const previous = store.getState();
   const dateProblem = exportDateProblem(
     exportDate,
     Temporal.Now.plainDateISO(),
@@ -208,8 +229,7 @@ async function uploadCsv(file, source, exportDate) {
     csvInput.value = "";
     return;
   }
-  state = { ...startLoading(state), parsing: false };
-  renderScreen();
+  store.setState((state) => ({ ...startLoading(state), parsing: false }));
 
   try {
     let text;
@@ -221,8 +241,7 @@ async function uploadCsv(file, source, exportDate) {
       return;
     }
 
-    state = { ...state, parsing: true };
-    renderScreen();
+    store.setState({ parsing: true });
     const result = await importInParts(text, source);
 
     const report = uploadReport(result, exportDate);
@@ -239,8 +258,7 @@ async function uploadCsv(file, source, exportDate) {
 
 /** Shows the data from before the upload again, with the upload's report. */
 function keepPreviousData(previous, report) {
-  state = restoreData(state, previous, report);
-  renderScreen();
+  store.setState((state) => restoreData(state, previous, report));
   focusUploadReport(table);
 }
 
@@ -248,20 +266,19 @@ function keepPreviousData(previous, report) {
  * campaign is gone and the list replaces it.
  */
 function showUpload(data, report) {
-  const { screen } = state;
-  state = applyUpload(state, data, report);
-  if (state.screen !== screen) {
-    history.replaceState(null, "", routeHref(state.screen));
-  }
-  showNewData();
+  const before = store.getState().screen;
+  showNewData((state) => applyUpload(state, data, report));
+  const { screen } = store.getState();
+  if (screen !== before) history.replaceState(null, "", routeHref(screen));
   focusUploadReport(table);
 }
 
 // Notes
 
 /** Saves the form's annotation: creates one with a new id, or updates the
- * edited one, then writes it to storage. The change listener has already shown
- * a warning under each field that `withDefaults` resets (ADR-021).
+ * edited one. It goes to storage first and to the state after that (ADR-034).
+ * The change listener has already shown a warning under each field that
+ * `withDefaults` resets (ADR-021).
  */
 async function saveFormAnnotation(form) {
   const draft = readDraft(form);
@@ -271,14 +288,13 @@ async function saveFormAnnotation(form) {
     return;
   }
 
-  const note = noteFromForm(state, withDefaults(draft, warnings), {
+  const values = withDefaults(draft, warnings);
+  const note = noteFromForm(store.getState(), values, {
     id: crypto.randomUUID(),
     createdAt: Temporal.Now.instant().toString(),
   });
-  state = putNote(state, note);
   await saveAnnotation(window.localStorage, note);
-  state = closeForm(state);
-  renderScreen();
+  store.setState((state) => closeForm(putNote(state, note)));
   focusNotes(table);
 }
 
@@ -291,59 +307,68 @@ async function saveFormAnnotation(form) {
  * @returns {Promise<void>}
  */
 async function runAnnotationAction(action, id) {
-  if (action === "create") state = openForm(state);
-  else if (action === "edit") state = openForm(state, id);
-  else if (action === "cancel") state = closeForm(state);
+  if (action === "create") store.setState((state) => openForm(state));
+  else if (action === "edit") store.setState((state) => openForm(state, id));
+  else if (action === "cancel") store.setState(closeForm);
   else if (action === "delete") {
     if (!window.confirm("Delete this note?")) return;
-    await deleteAnnotation(window.localStorage, state.editingId);
-    state = closeForm(removeNote(state, state.editingId));
+    const { editingId } = store.getState();
+    await deleteAnnotation(window.localStorage, editingId);
+    store.setState((state) => closeForm(removeNote(state, editingId)));
   } else if (action === "remove-corrupted") {
     if (!window.confirm("Remove corrupted notes?")) return;
     await removeCorruptedAnnotations(window.localStorage);
-    state = { ...state, annotationsCorrupted: false };
+    store.setState({ annotationsCorrupted: false });
   }
-  renderScreen();
   focusNotes(table);
 }
 
 // Navigation
 
-/** Reads the screen from the address, shows the controls that belong to it and renders it. */
+/** Opens the screen the address names. */
 function navigate() {
-  state = openScreen(state, parseRoute(location.hash));
-  renderScreen();
+  const route = parseRoute(location.hash);
+  store.setState((state) => openScreen(state, route));
 }
 
 // Events
 
+/** Changes some of the list's filters; the others stay. */
+function changeFilters(changes) {
+  store.setState(({ view }) => ({
+    view: { ...view, filters: { ...view.filters, ...changes } },
+  }));
+}
+
 filterControls.network.addEventListener("change", (event) => {
   const { value } = event.target;
-  state.view.filters.networks = value ? [value] : [];
-  renderScreen();
+  changeFilters({ networks: value ? [value] : [] });
 });
 
 filterControls.from.addEventListener("change", (event) => {
-  state.view.filters.from = event.target.value || null;
-  renderScreen();
+  changeFilters({ from: event.target.value || null });
 });
 
 filterControls.to.addEventListener("change", (event) => {
-  state.view.filters.to = event.target.value || null;
-  renderScreen();
+  changeFilters({ to: event.target.value || null });
 });
 
 searchInput.addEventListener("input", (event) => {
-  state.view.search = event.target.value;
-  renderScreen();
+  const search = event.target.value;
+  store.setState(({ view }) => ({ view: { ...view, search } }));
 });
 
 currency.select.addEventListener("change", (event) => {
-  state = { ...state, currency: event.target.value };
-  if (state.rates.status === "loaded") {
-    renderRates();
+  const { value } = event.target;
+  if (store.getState().rates.status === "loaded") {
+    store.setState({ currency: value });
   } else {
+    // Read before drawing: the selector loses focus once it is disabled
     currencyWasFocused = document.activeElement === currency.select;
+    store.setState((state) => ({
+      ...startRatesLoading(state),
+      currency: value,
+    }));
     loadRates();
   }
 });
@@ -363,9 +388,9 @@ csvInput.addEventListener("change", (event) => {
 
 // Focus goes to the new heading, or back to the campaign's link
 window.addEventListener("hashchange", () => {
-  const previous = state.screen;
+  const previous = store.getState().screen;
   navigate();
-  if (state.screen.name === "list") {
+  if (store.getState().screen.name === "list") {
     const links = table.querySelectorAll("a[data-id]");
     [...links].find((a) => a.dataset.id === previous.id)?.focus();
   } else {
@@ -403,8 +428,9 @@ table.addEventListener("click", (event) => {
   if (!button) return;
 
   const { key } = button.dataset;
-  state.view.sort = nextSort(currentSort(state), key);
-  renderScreen();
+  store.setState((state) => ({
+    view: { ...state.view, sort: nextSort(currentSort(state), key) },
+  }));
 
   const buttons = table.querySelectorAll("button[data-key]");
   [...buttons].find((b) => b.dataset.key === key)?.focus();
