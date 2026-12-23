@@ -4,7 +4,7 @@ import { formatMetric } from "../model/format.js";
 /** Header row: the text columns, then the metric columns, in order.
  * With `sort`, every header is a sort button; without it, headers are plain text.
  *
- * @param {Array<{key: string, label: string}>} textColumns - e.g. `LIST_TEXT_COLUMNS`
+ * @param {Array<{key: string, label: string}>} textColumns - e.g. `TEXT_COLUMNS`
  * @param {Array<{key: string, label: string}>} columns - `table.columns`
  * @param {{column: string, direction: "asc" | "desc"} | null} sort - `currentSort(state)`, or null for a table with a fixed order
  * @returns {HTMLTableRowElement}
