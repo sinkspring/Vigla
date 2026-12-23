@@ -3,7 +3,8 @@ import { initialRates } from "../../features/currency/index.js";
 
 /** The app state before anything has loaded.
  *
- * @param {{annotations: Array<Object>, corrupted: boolean}} stored - See listAnnotations
+ * @param {{annotations: Array<Object>, corrupted: boolean, unavailable?: boolean}} stored - See
+ * listAnnotations; `unavailable` when the browser's storage could not be read
  * @returns {Object}
  */
 function initialState(stored) {
@@ -21,6 +22,7 @@ function initialState(stored) {
     screen: null,
     annotations: stored.annotations,
     annotationsCorrupted: stored.corrupted,
+    annotationsUnavailable: stored.unavailable ?? false,
     editingId: null,
     formOpen: false,
     parsing: false,

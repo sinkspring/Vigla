@@ -6,4 +6,10 @@ export {
   removeNote,
 } from "./model/notes.js";
 export { campaignTable, renderCampaign } from "./ui/campaign.js";
-export { focusNotes, readDraft, showErrors, showWarnings } from "./ui/notes.js";
+export {
+  focusNotes,
+  readDraft,
+  showErrors,
+  showStorageProblem,
+  showWarnings,
+} from "./ui/notes.js";

@@ -73,6 +73,7 @@ function renderCampaign(state, root) {
       editingId: state.editingId,
       open: state.formOpen,
       corrupted: state.annotationsCorrupted,
+      unavailable: state.annotationsUnavailable,
     }),
   );
   root.replaceChildren(...content);

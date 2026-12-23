@@ -235,14 +235,16 @@ function annotationForm(annotation) {
 
 /**
  * Shows one message under every field in `errors`, marks those fields invalid
- * and moves focus to the first of them (ADR-021). The messages go into the live
- * form: a blocked save changes no state, so nothing is re-rendered.
+ * and moves focus to the first of them (ADR-021). Messages from an earlier save
+ * are removed, also when `errors` is empty. The messages go into the live form:
+ * a blocked save changes no state, so nothing is re-rendered.
  *
  * @param {HTMLFormElement} form
  * @param {Object<string, string>} errors - `errors` from `validateAnnotation`
  */
 function showErrors(form, errors) {
   clearMessages(form, "error");
+  form.querySelector('[role="alert"]')?.remove();
   for (const [name, message] of Object.entries(errors)) {
     addMessage(form.elements[name], message, "error");
   }
@@ -271,6 +273,28 @@ function showWarnings(form, warnings) {
 }
 
 /**
+ * Shows that a change to the notes was not stored: in the form when it is open,
+ * otherwise under the section's header. Nothing is re-rendered, so the
+ * typed text stays (ADR-034).
+ *
+ * @param {HTMLElement} root - Container holding the campaign screen
+ * @param {string} text
+ */
+function showStorageProblem(root, text) {
+  const section = root.querySelector(".annotations");
+  section.querySelector('[role="alert"]')?.remove();
+
+  const message = document.createElement("p");
+  message.className = "annotation-message";
+  message.role = "alert";
+  message.textContent = text;
+
+  const form = section.querySelector(".annotation-form");
+  if (form) form.append(message);
+  else section.querySelector(".annotations-header").after(message);
+}
+
+/**
  * The notes section of a campaign screen: the list (or a line when it is empty),
  * "Add note", and the form once it is open. It is rebuilt with the screen on
  * every render (ADR-018), so the app listens on a parent element instead of the
@@ -281,18 +305,24 @@ function showWarnings(form, warnings) {
  * @param {string | null} [state.editingId] - Id of the annotation being edited
  * @param {boolean} [state.open] - The form is shown
  * @param {boolean} [state.corrupted] - Some stored annotations could not be read
+ * @param {boolean} [state.unavailable] - The storage could not be read at startup
  * @returns {HTMLElement}
  */
 function renderAnnotations(
   annotations,
-  { editingId = null, open = false, corrupted = false } = {},
+  {
+    editingId = null,
+    open = false,
+    corrupted = false,
+    unavailable = false,
+  } = {},
 ) {
   const heading = document.createElement("h3");
   heading.textContent = "Notes";
 
   const list = document.createElement(annotations.length > 0 ? "ul" : "p");
   if (annotations.length > 0) list.append(...annotations.map(renderAnnotation));
-  else list.textContent = "No notes yet";
+  else if (!unavailable) list.textContent = "No notes yet";
 
   const header = document.createElement("div");
   header.className = "annotations-header";
@@ -302,11 +332,12 @@ function renderAnnotations(
   section.className = "annotations";
   section.append(header);
 
-  if (corrupted) {
+  if (corrupted || unavailable) {
     const message = document.createElement("p");
     message.className = "annotation-message";
-    message.textContent =
-      "Some saved notes could not be read and were skipped.";
+    message.textContent = unavailable
+      ? "Saved notes are unavailable."
+      : "Some saved notes could not be read and were skipped.";
     section.prepend(message);
   }
 
@@ -365,4 +396,11 @@ function focusNotes(root) {
   target?.focus();
 }
 
-export { showErrors, showWarnings, renderAnnotations, readDraft, focusNotes };
+export {
+  showErrors,
+  showWarnings,
+  showStorageProblem,
+  renderAnnotations,
+  readDraft,
+  focusNotes,
+};

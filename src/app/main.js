@@ -1,4 +1,6 @@
 import "./styles.css";
+// Before the other imports, so the error banner works while they load
+import { logExpected } from "./errors.js";
 import {
   deleteAnnotation,
   listAnnotations,
@@ -48,8 +50,10 @@ import {
   readDraft,
   removeNote,
   showErrors,
+  showStorageProblem,
   showWarnings,
 } from "../pages/campaign/index.js";
+import { HttpError } from "../shared/api/http.js";
 import { createStore } from "../shared/lib/store.js";
 import { parseRoute, routeHref } from "../shared/routes/route.js";
 import { render, updateTable } from "./render.js";
@@ -60,9 +64,7 @@ import { applyUpload, restoreData } from "./store/upload.js";
 /** State fields that change only the currency block and the numbers in the table. */
 const CURRENCY_FIELDS = ["currency", "rate", "rates"];
 
-const store = createStore(
-  initialState(await listAnnotations(window.localStorage)),
-);
+const store = createStore(initialState(await readStoredNotes()));
 
 const table = document.querySelector("#mainContainer");
 const filterBlock = document.querySelector('search[data-screen="list"]');
@@ -162,12 +164,15 @@ function refreshDefaultExportDate() {
  */
 async function loadSample() {
   store.setState(startLoading);
+  let sample;
   try {
-    const sample = await fetchSample();
-    showNewData((state) => loaded(state, sample));
+    sample = await fetchSample();
   } catch (error) {
     store.setState((state) => failed(state, error));
+    logExpected(error, HttpError);
+    return;
   }
+  showNewData((state) => loaded(state, sample));
 }
 
 /** Shows new data: puts it into the state with the filters fitted to it, fills
@@ -203,11 +208,13 @@ function loadRates() {
       store.setState((state) => ({ ...ratesLoaded(state), rate }));
     },
     (error) => {
-      if (!isCurrent()) return;
-      store.setState((state) => ({
-        ...ratesFailed(state, error),
-        currency: "USD",
-      }));
+      if (isCurrent()) {
+        store.setState((state) => ({
+          ...ratesFailed(state, error),
+          currency: "USD",
+        }));
+      }
+      logExpected(error, HttpError);
     },
   );
 }
@@ -216,7 +223,8 @@ function loadRates() {
 
 /** Reads the chosen CSV file, imports it and merges it into the current data.
  * A file-level problem or a file with no accepted rows keeps the current data
- * and shows the report.
+ * and shows the report. A bug before the new data is ready keeps the current data
+ * too, without a report.
  */
 async function uploadCsv(file, source, exportDate) {
   const previous = store.getState();
@@ -231,6 +239,8 @@ async function uploadCsv(file, source, exportDate) {
   }
   store.setState((state) => ({ ...startLoading(state), parsing: false }));
 
+  let data;
+  let report;
   try {
     let text;
     try {
@@ -244,16 +254,20 @@ async function uploadCsv(file, source, exportDate) {
     store.setState({ parsing: true });
     const result = await importInParts(text, source);
 
-    const report = uploadReport(result, exportDate);
+    report = uploadReport(result, exportDate);
     if (!report.ok || report.accepted === 0) {
       keepPreviousData(previous, report);
       return;
     }
-    showUpload(mergeUpload(previous, result.dataset, exportDate), report);
+    data = mergeUpload(previous, result.dataset, exportDate);
+  } catch (error) {
+    store.setState((state) => restoreData(state, previous, null));
+    throw error;
   } finally {
     csvInput.value = "";
     refreshDefaultExportDate();
   }
+  showUpload(data, report);
 }
 
 /** Shows the data from before the upload again, with the upload's report. */
@@ -275,6 +289,39 @@ function showUpload(data, report) {
 
 // Notes
 
+/** Reads the saved notes at startup. When the browser's storage is full or
+ * blocked, the app starts without them.
+ */
+async function readStoredNotes() {
+  try {
+    return await listAnnotations(window.localStorage);
+  } catch (error) {
+    logExpected(error, DOMException);
+    return { annotations: [], corrupted: false, unavailable: true };
+  }
+}
+
+/** Runs one change of the stored notes. When the storage is full or blocked, it
+ * says so in the notes section.
+ *
+ * @param {(storage: Storage) => Promise<void>} change
+ * @param {string} problem - What did not happen, e.g. `"The note was not saved"`
+ * @returns {Promise<boolean>} Whether the change was stored
+ */
+async function changeStoredNotes(change, problem) {
+  try {
+    await change(window.localStorage);
+    return true;
+  } catch (error) {
+    logExpected(error, DOMException);
+    showStorageProblem(
+      table,
+      `${problem}: the browser's storage is full or blocked.`,
+    );
+    return false;
+  }
+}
+
 /** Saves the form's annotation: creates one with a new id, or updates the
  * edited one. It goes to storage first and to the state after that (ADR-034).
  * The change listener has already shown a warning under each field that
@@ -283,17 +330,19 @@ function showUpload(data, report) {
 async function saveFormAnnotation(form) {
   const draft = readDraft(form);
   const { errors, warnings } = validateAnnotation(draft);
-  if (Object.keys(errors).length > 0) {
-    showErrors(form, errors);
-    return;
-  }
+  showErrors(form, errors);
+  if (Object.keys(errors).length > 0) return;
 
   const values = withDefaults(draft, warnings);
   const note = noteFromForm(store.getState(), values, {
     id: crypto.randomUUID(),
     createdAt: Temporal.Now.instant().toString(),
   });
-  await saveAnnotation(window.localStorage, note);
+  const saved = await changeStoredNotes(
+    (storage) => saveAnnotation(storage, note),
+    "The note was not saved",
+  );
+  if (!saved) return;
   store.setState((state) => closeForm(putNote(state, note)));
   focusNotes(table);
 }
@@ -313,11 +362,19 @@ async function runAnnotationAction(action, id) {
   else if (action === "delete") {
     if (!window.confirm("Delete this note?")) return;
     const { editingId } = store.getState();
-    await deleteAnnotation(window.localStorage, editingId);
+    const deleted = await changeStoredNotes(
+      (storage) => deleteAnnotation(storage, editingId),
+      "The note was not deleted",
+    );
+    if (!deleted) return;
     store.setState((state) => closeForm(removeNote(state, editingId)));
   } else if (action === "remove-corrupted") {
     if (!window.confirm("Remove corrupted notes?")) return;
-    await removeCorruptedAnnotations(window.localStorage);
+    const removed = await changeStoredNotes(
+      removeCorruptedAnnotations,
+      "The corrupted notes were not removed",
+    );
+    if (!removed) return;
     store.setState({ annotationsCorrupted: false });
   }
   focusNotes(table);

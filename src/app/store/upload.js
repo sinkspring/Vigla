@@ -10,7 +10,7 @@ import { openScreen } from "./screen.js";
  *
  * @param {Object} state - App state
  * @param {Object} previous - App state from before the upload
- * @param {Object} uploadReport - See renderUploadReport
+ * @param {Object | null} uploadReport - See renderUploadReport; null shows none
  * @returns {Object} A new state
  */
 function restoreData(state, previous, uploadReport) {
