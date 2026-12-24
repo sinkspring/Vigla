@@ -42,7 +42,17 @@ import {
   SOURCES,
   uploadReport,
 } from "../features/upload-csv/index.js";
-import { fillFilters } from "../pages/campaign-list/index.js";
+import {
+  deleteView,
+  fillFilters,
+  focusView,
+  listViews,
+  openNameDialog,
+  readName,
+  removeCorruptedViews,
+  renderViews,
+  saveView,
+} from "../pages/campaign-list/index.js";
 import {
   closeForm,
   focusNotes,
@@ -67,7 +77,9 @@ import { applyUpload, restoreData } from "./store/upload.js";
 /** State fields that change only the currency block and the numbers in the table. */
 const CURRENCY_FIELDS = ["currency", "rate", "rates"];
 
-const store = createStore(initialState(await readStoredNotes()));
+const store = createStore(
+  initialState(await readStoredNotes(), await readStoredViews()),
+);
 
 const table = document.querySelector("#mainContainer");
 const filterBlock = document.querySelector('search[data-screen="list"]');
@@ -78,6 +90,10 @@ const filterControls = {
   to: document.querySelector("#toDate"),
 };
 const searchInput = document.querySelector("#nameSearch");
+const viewsBlock = document.querySelector("#savedViews");
+const viewsList = document.querySelector("#viewsList");
+const viewsProblem = document.querySelector("#viewsProblem");
+const viewDialog = document.querySelector("#viewDialog");
 const currency = {
   block: document.querySelector("#currencyControls"),
   select: document.querySelector("#currency"),
@@ -92,6 +108,7 @@ const csvInput = document.querySelector("#csvFile");
 let exportDateEdited = false;
 let currencyWasFocused = false;
 let ratesRequestId = 0;
+let renamedViewId = null;
 
 searchInput.value = store.getState().view.search;
 csvSource.replaceChildren(
@@ -122,8 +139,10 @@ function draw(state, previous) {
 function renderScreen(state) {
   const shown = shownControls(state);
   filterBlock.hidden = !shown.filters;
+  viewsBlock.hidden = !shown.filters;
   uploadBlock.hidden = !shown.upload;
   renderCurrency(state);
+  renderViews(state, viewsList);
   render(state, table);
   settleCurrency(state);
 }
@@ -401,6 +420,176 @@ async function runAnnotationAction(action, id) {
   focusNotes(table);
 }
 
+// Saved views
+
+/** Reads the saved views at startup. When the browser's storage is full or
+ * blocked, the app starts without them.
+ */
+async function readStoredViews() {
+  try {
+    return await listViews(window.localStorage);
+  } catch (error) {
+    logExpected(error, DOMException);
+    return {
+      views: [],
+      corrupted: false,
+      columnsDropped: false,
+      unavailable: true,
+    };
+  }
+}
+
+/** Runs one change of the stored views and reads them back, so the state gets
+ * what was stored (ADR-034). When the storage is full or blocked, it says so.
+ *
+ * @param {(storage: Storage) => Promise<void>} change
+ * @param {string} problem - What did not happen, e.g. `"The view was not saved"`
+ * @param {HTMLElement} place - Where the problem is shown
+ * @returns {Promise<Object | null>} The new `state.savedViews`, or null when the change was not stored
+ */
+async function changeStoredViews(change, problem, place) {
+  viewsProblem.textContent = "";
+  try {
+    await change(window.localStorage);
+    return await listViews(window.localStorage);
+  } catch (error) {
+    logExpected(error, DOMException);
+    place.textContent = `${problem}: the browser's storage is full or blocked.`;
+    return null;
+  }
+}
+
+/** The saved view with this id. */
+function savedViewById(id) {
+  return store.getState().savedViews.views.find((view) => view.id === id);
+}
+
+/** Shows a copy of a saved view, so later changes don't reach the saved one. */
+function applyView(id) {
+  const view = structuredClone(savedViewById(id).view);
+  store.setState((state) => fitFilters({ ...state, view, appliedViewId: id }));
+  showFilters();
+  searchInput.value = view.search;
+  focusView(viewsList, id);
+}
+
+/** Saves the name from the dialog: renames the view being renamed, or saves the
+ * current view, which is then the applied view. Saving under a name that is
+ * already used replaces that view after a question; renaming to it is refused.
+ */
+async function saveNamedView() {
+  const name = readName(viewDialog);
+  if (name === "") return;
+
+  const { view, appliedViewId, savedViews: current } = store.getState();
+  const problem = viewDialog.querySelector('[role="alert"]');
+  problem.textContent = "";
+  const sameNames = current.views.filter(
+    (other) => other.name === name && other.id !== renamedViewId,
+  );
+  // Views saved before names had to differ: the applied one is the one meant
+  const sameName =
+    sameNames.find((other) => other.id === appliedViewId) ?? sameNames[0];
+  if (sameName && renamedViewId) {
+    problem.textContent = "Another view already has this name.";
+    return;
+  }
+  if (
+    sameName &&
+    !window.confirm(`Replace the view "${name}" with the current one?`)
+  ) {
+    return;
+  }
+
+  const savedView = renamedViewId
+    ? { ...savedViewById(renamedViewId), name }
+    : { id: sameName?.id ?? crypto.randomUUID(), name, view };
+  const savedViews = await changeStoredViews(
+    (storage) => saveView(storage, savedView),
+    "The view was not saved",
+    problem,
+  );
+  if (!savedViews) return;
+  store.setState({
+    savedViews,
+    appliedViewId: renamedViewId ? appliedViewId : savedView.id,
+  });
+  viewDialog.close();
+  focusView(viewsList, savedView.id);
+}
+
+/** Saves the current view into the applied one, under the same id and name. When
+ * the data lacks the view's network, the app cleared that filter itself (see
+ * fitFilters), so it asks before the filter is lost.
+ */
+async function updateView() {
+  changeSearch();
+  const { appliedViewId, view, rows } = store.getState();
+  const applied = savedViewById(appliedViewId);
+  const [network] = applied.view.filters.networks;
+  if (
+    network &&
+    view.filters.networks.length === 0 &&
+    !networksIn(rows).includes(network) &&
+    !window.confirm(
+      `This data has no ${network} campaigns, so the view's network filter was cleared. Update "${applied.name}" without it?`,
+    )
+  ) {
+    return;
+  }
+
+  const savedView = { ...applied, view };
+  const savedViews = await changeStoredViews(
+    (storage) => saveView(storage, savedView),
+    "The view was not updated",
+    viewsProblem,
+  );
+  if (!savedViews) return;
+  store.setState({ savedViews });
+  focusView(viewsList, appliedViewId);
+}
+
+/** Save, apply, update, rename, delete or remove corrupted views from the views block.
+ * Delete and remove ask first.
+ *
+ * @param {string} action - `"save"`, `"apply"`, `"update"`, `"rename"`,
+ * `"delete"` or `"remove-corrupted"`
+ * @param {string} [id] - The view the button belongs to
+ * @returns {Promise<void>}
+ */
+async function runViewAction(action, id) {
+  if (action === "apply") applyView(id);
+  else if (action === "update") await updateView();
+  else if (action === "save") {
+    renamedViewId = null;
+    changeSearch();
+    openNameDialog(viewDialog, "Save view", "");
+  } else if (action === "rename") {
+    renamedViewId = id;
+    openNameDialog(viewDialog, "Rename view", savedViewById(id).name);
+  } else if (action === "delete") {
+    if (!window.confirm(`Delete the view "${savedViewById(id).name}"?`)) return;
+    const savedViews = await changeStoredViews(
+      (storage) => deleteView(storage, id),
+      "The view was not deleted",
+      viewsProblem,
+    );
+    if (!savedViews) return;
+    store.setState({ savedViews });
+    viewsBlock.querySelector('button[data-action="save"]').focus();
+  } else if (action === "remove-corrupted") {
+    if (!window.confirm("Remove corrupted views?")) return;
+    const savedViews = await changeStoredViews(
+      removeCorruptedViews,
+      "The corrupted views were not removed",
+      viewsProblem,
+    );
+    if (!savedViews) return;
+    store.setState({ savedViews });
+    viewsBlock.querySelector('button[data-action="save"]').focus();
+  }
+}
+
 // Navigation
 
 /** Opens the screen the address names. */
@@ -416,6 +605,15 @@ function changeFilters(changes) {
   store.setState(({ view }) => ({
     view: { ...view, filters: { ...view.filters, ...changes } },
   }));
+}
+
+/** Puts the typed search into the state, unless it is already there: a view was
+ * applied or saved before the debounce ran.
+ */
+function changeSearch() {
+  const search = searchInput.value;
+  if (search === store.getState().view.search) return;
+  store.setState(({ view }) => ({ view: { ...view, search } }));
 }
 
 /** Switches to fixed dates with one of them changed. The date inputs aren't
@@ -454,13 +652,21 @@ filterControls.to.addEventListener("change", (event) => {
   changeDate(event.target, "to");
 });
 
-searchInput.addEventListener(
-  "input",
-  debounce((event) => {
-    const search = event.target.value;
-    store.setState(({ view }) => ({ view: { ...view, search } }));
-  }, 500),
-);
+searchInput.addEventListener("input", debounce(changeSearch, 500));
+
+viewsBlock.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-action]");
+  if (button) runViewAction(button.dataset.action, button.dataset.id);
+});
+
+viewDialog.addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveNamedView();
+});
+
+viewDialog
+  .querySelector('button[data-action="cancel"]')
+  .addEventListener("click", () => viewDialog.close());
 
 currency.select.addEventListener("change", (event) => {
   const { value } = event.target;
@@ -493,6 +699,7 @@ csvInput.addEventListener("change", (event) => {
 // Focus goes to the new heading, or back to the campaign's link
 window.addEventListener("hashchange", () => {
   const previous = store.getState().screen;
+  viewDialog.close();
   navigate();
   if (store.getState().screen.name === "list") {
     const links = table.querySelectorAll("a[data-id]");

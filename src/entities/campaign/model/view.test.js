@@ -236,6 +236,26 @@ describe("hidden columns", () => {
     expect(() => buildTable(fixture, options)).not.toThrow();
   });
 
+  test("a saved view sorted by a hidden column builds a table with the default sort and no error", () => {
+    const saved = {
+      id: "v1",
+      name: "ROAS weekly",
+      view: {
+        ...structuredClone(defaultView),
+        sort: { column: "roasD7", direction: "asc" },
+      },
+    };
+    const state = {
+      ...baseState,
+      fields: withoutRevenue,
+      view: structuredClone(saved.view),
+    };
+    const options = tableOptions(state);
+    expect(options.sort).toEqual(defaultView.sort);
+    expect(() => buildTable(fixture, options)).not.toThrow();
+    expect(saved.view.sort).toEqual({ column: "roasD7", direction: "asc" });
+  });
+
   test("hiding doesn't change view.columns; the columns come back with the sample", () => {
     const view = structuredClone(defaultView);
     const hiddenState = { ...baseState, fields: withoutRevenue, view };

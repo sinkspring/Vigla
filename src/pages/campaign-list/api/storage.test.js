@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { defaultView } from "../../../entities/campaign/index.js";
+import { isEqual } from "../model/equal.js";
 import {
   deleteView,
   listViews,
@@ -125,6 +126,20 @@ describe("listViews", () => {
 
     expect((await listViews(store)).views).toEqual([savedViewWith()]);
   });
+
+  test("changing a copy of an applied view leaves the saved view unchanged", async () => {
+    const store = memoryStore();
+    await saveView(store, savedViewWith());
+    const [saved] = (await listViews(store)).views;
+    const applied = structuredClone(saved.view);
+    applied.filters.networks.push("meta");
+    applied.filters.range = { kind: "all" };
+    applied.search = "other";
+    applied.sort = { column: "spend", direction: "asc" };
+
+    expect(saved.view).toEqual(savedViewWith().view);
+    expect((await listViews(store)).views).toEqual([savedViewWith()]);
+  });
 });
 
 describe("the view inside a saved view", () => {
@@ -172,6 +187,55 @@ describe("the view inside a saved view", () => {
     expect((await listViews(store)).views[0].view).toEqual(defaultView);
   });
 
+  test.each(["columns", "sort", "filters"])(
+    "an older view missing %s gets its default and keeps its other fields",
+    async (field) => {
+      const { view } = savedViewWith();
+      const older = {
+        ...savedViewWith(),
+        view: { ...view, [field]: undefined },
+      };
+      const { views, corrupted } = await listViews(storeWith(older));
+
+      expect(views[0].view).toEqual({ ...view, [field]: defaultView[field] });
+      expect(corrupted).toBe(false);
+    },
+  );
+
+  test.each(["range", "networks", "countries"])(
+    "an older view missing filters.%s gets its default and keeps the rest",
+    async (field) => {
+      const { view } = savedViewWith();
+      const older = {
+        ...savedViewWith(),
+        view: {
+          ...view,
+          filters: { ...view.filters, [field]: undefined },
+        },
+      };
+      const { views, corrupted } = await listViews(storeWith(older));
+
+      expect(views[0].view).toEqual({
+        ...view,
+        filters: { ...view.filters, [field]: defaultView.filters[field] },
+      });
+      expect(corrupted).toBe(false);
+    },
+  );
+
+  test("a listed older view equals itself after saving and listing it again", async () => {
+    const older = {
+      id: "v1",
+      name: "Older view",
+      view: { columns: [{ metric: "spend" }], search: "puzzle" },
+    };
+    const store = storeWith(older);
+    const [listed] = (await listViews(store)).views;
+    await saveView(store, listed);
+    const [again] = (await listViews(store)).views;
+    expect(isEqual(listed, again)).toBe(true);
+  });
+
   test("an invalid sort gets the default sort", async () => {
     const sort = { column: "spend", direction: "up" };
     const store = storeWith(savedViewWith({ view: { sort } }));
@@ -208,6 +272,14 @@ describe("the view inside a saved view", () => {
 });
 
 describe("saveView", () => {
+  test("updating a view keeps its place and the other views", async () => {
+    const other = savedViewWith({ id: "v2", name: "Other" });
+    const store = storeWith(savedViewWith(), other);
+    const updated = savedViewWith({ view: { search: "match" } });
+    await saveView(store, updated);
+    expect((await listViews(store)).views).toEqual([updated, other]);
+  });
+
   test("an invalid view writes nothing", async () => {
     const store = memoryStore();
     await saveView(store, savedViewWith({ name: "" }));

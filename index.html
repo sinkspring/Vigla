@@ -19,40 +19,90 @@
     </header>
     <main>
       <p>UA dashboard for user acquisition in mobile game development</p>
-      <search data-screen="list">
-        <label for="networkFilter">Network</label>
-        <select id="networkFilter">
-          <option value="">All networks</option>
-        </select>
-        <label for="dateRange">Dates</label>
-        <select id="dateRange"></select>
-        <label for="fromDate">From</label>
-        <input type="date" id="fromDate" /> <label for="toDate">To</label>
-        <input type="date" id="toDate" />
-        <label for="nameSearch">Campaign</label>
-        <input type="search" id="nameSearch" />
-      </search>
-      <div id="currencySlot">
-        <div class="currency" id="currencyControls" hidden>
-          <label for="currency">Currency</label>
-          <select id="currency">
-            <option value="USD">USD</option>
-            <option value="EUR">EUR</option>
-          </select>
-          <p class="rates-note" id="ratesNote" role="status"></p>
+      <div class="list-controls">
+        <search data-screen="list">
+          <div class="filter-network">
+            <label for="networkFilter">Network</label>
+            <select id="networkFilter">
+              <option value="">All networks</option>
+            </select>
+          </div>
+          <div class="filter-range">
+            <label for="dateRange">Dates</label>
+            <select id="dateRange"></select>
+          </div>
+          <div class="filter-name">
+            <label for="nameSearch">Campaign</label>
+            <input type="search" id="nameSearch" />
+          </div>
+          <div class="filter-from">
+            <label for="fromDate">From</label>
+            <input type="date" id="fromDate" />
+          </div>
+          <div class="filter-to">
+            <label for="toDate">To</label>
+            <input type="date" id="toDate" />
+          </div>
+        </search>
+        <div id="currencySlot">
+          <div class="currency" id="currencyControls" hidden>
+            <label for="currency">Currency</label>
+            <select id="currency">
+              <option value="USD">USD</option>
+              <option value="EUR">EUR</option>
+            </select>
+            <p class="rates-note" id="ratesNote" role="status"></p>
+          </div>
+        </div>
+        <section class="saved-views" id="savedViews" hidden>
+          <h2>Saved views</h2>
+          <button type="button" data-action="save">Save view</button>
+          <p class="saved-views-message" id="viewsProblem" role="alert"></p>
+          <div class="saved-views-list" id="viewsList"></div>
+        </section>
+        <div class="upload" data-screen="list">
+          <label for="csvSource" hidden>Source</label>
+          <select id="csvSource" hidden></select>
+          <label for="exportDate">The day the export was made</label>
+          <input type="date" id="exportDate" />
+          <label for="csvFile">Upload CSV</label>
+          <input type="file" id="csvFile" accept=".csv" />
         </div>
       </div>
-      <div class="upload" data-screen="list">
-        <label for="csvSource" hidden>Source</label>
-        <select id="csvSource" hidden></select>
-        <label for="exportDate">The day the export was made</label>
-        <input type="date" id="exportDate" />
-        <label for="csvFile">Upload CSV</label>
-        <input type="file" id="csvFile" accept=".csv" />
-      </div>
+      <dialog
+        class="view-dialog"
+        id="viewDialog"
+        aria-labelledby="viewDialogTitle"
+      >
+        <form>
+          <h2 id="viewDialogTitle"></h2>
+          <label for="viewName">Name</label>
+          <input type="text" id="viewName" autocomplete="off" required />
+          <p class="saved-views-message" role="alert"></p>
+          <div class="view-dialog-actions">
+            <button type="submit">Save</button>
+            <button type="button" data-action="cancel">Cancel</button>
+          </div>
+        </form>
+      </dialog>
       <div id="mainContainer"></div>
     </main>
     <footer>by dev@bykalita.dev</footer>
+    <svg class="icons" aria-hidden="true">
+      <symbol id="icon-update" viewBox="0 0 16 16">
+        <path
+          d="M13.4 6.6A5.6 5.6 0 0 0 3.3 5M3 2v3.2h3.2M2.6 9.4A5.6 5.6 0 0 0 12.7 11M13 14v-3.2H9.8"
+        />
+      </symbol>
+      <symbol id="icon-rename" viewBox="0 0 16 16">
+        <path d="M2.5 13.5l.7-3L11 2.7l2.3 2.3-7.8 7.8zM9.5 4.2l2.3 2.3" />
+      </symbol>
+      <symbol id="icon-delete" viewBox="0 0 16 16">
+        <path
+          d="M2.5 4h11M6 4V2.5h4V4M4 4l.6 9.5h6.8L12 4M6.6 6.5v4.5M9.4 6.5v4.5"
+        />
+      </symbol>
+    </svg>
     <script type="module" src="/src/app/main.js"></script>
   </body>
 </html>
