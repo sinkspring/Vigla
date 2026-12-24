@@ -89,7 +89,7 @@ footer {
   grid-template:
     "network range name title list" auto
     "currency from to save list" auto
-    "upload upload upload upload list" auto / auto auto auto auto 18rem;
+    "upload upload upload reset list" auto / auto auto auto auto 18rem;
   gap: 1rem 1.25rem;
   inline-size: fit-content;
   max-inline-size: 100%;
@@ -113,6 +113,17 @@ search > div {
   align-items: center;
   align-self: start;
   gap: 0.5rem;
+}
+
+/* The fields line up: on the left in the first column, on the right in the next two */
+.filter-network label,
+#currencySlot label {
+  min-inline-size: 8ch;
+  text-align: start;
+}
+
+search > :is(.filter-range, .filter-from, .filter-name, .filter-to) {
+  justify-content: space-between;
 }
 
 .filter-network {
@@ -163,6 +174,7 @@ search :is(select, input):focus-visible {
 }
 
 #currencySlot {
+  position: relative;
   grid-area: currency;
   inline-size: 20ch;
 }
@@ -172,8 +184,14 @@ search :is(select, input):focus-visible {
   margin-block: 0;
 }
 
+/* In the gap above the export row, so the rows stay in place when it appears */
 #currencySlot .rates-note {
-  text-align: start;
+  position: absolute;
+  inset-block-start: calc(100% + 0.25rem);
+  inset-inline-start: 0;
+  font-size: 0.8rem;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 
 .saved-views {
@@ -193,6 +211,20 @@ search :is(select, input):focus-visible {
 .saved-views > button {
   grid-area: save;
   place-self: start;
+  min-inline-size: 8rem;
+}
+
+.saved-views > [data-action="reset"] {
+  grid-area: reset;
+  padding-block: 1px;
+  padding-inline: 6px;
+  font-size: 0.75rem;
+}
+
+/* Room for the rates note between the second and the third row */
+.saved-views > [data-action="reset"],
+.list-controls:has(> .saved-views:not([hidden])) .upload {
+  margin-block-start: 0.5rem;
 }
 
 /* Below the three rows; takes no space while it is empty */
@@ -224,8 +256,19 @@ search :is(select, input):focus-visible {
       "currency" auto
       "title" auto
       "save" auto
+      "reset" auto
       "list" 9rem
       "upload" auto / minmax(0, 1fr);
+  }
+
+  search > :is(.filter-range, .filter-from, .filter-name, .filter-to) {
+    justify-content: flex-start;
+  }
+
+  #currencySlot .rates-note {
+    position: static;
+    text-align: start;
+    white-space: normal;
   }
 }
 

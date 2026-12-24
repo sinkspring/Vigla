@@ -11,6 +11,7 @@ import {
 } from "../entities/annotation/index.js";
 import {
   currentSort,
+  defaultView,
   failed,
   fetchSample,
   fitFilters,
@@ -92,6 +93,7 @@ const filterControls = {
 const searchInput = document.querySelector("#nameSearch");
 const viewsBlock = document.querySelector("#savedViews");
 const viewsList = document.querySelector("#viewsList");
+const resetButton = viewsBlock.querySelector('[data-action="reset"]');
 const viewsProblem = document.querySelector("#viewsProblem");
 const viewDialog = document.querySelector("#viewDialog");
 const currency = {
@@ -143,6 +145,7 @@ function renderScreen(state) {
   uploadBlock.hidden = !shown.upload;
   renderCurrency(state);
   renderViews(state, viewsList);
+  resetButton.disabled = !savedViewById(state.appliedViewId);
   render(state, table);
   settleCurrency(state);
 }
@@ -464,13 +467,16 @@ function savedViewById(id) {
   return store.getState().savedViews.views.find((view) => view.id === id);
 }
 
-/** Shows a copy of a saved view, so later changes don't reach the saved one. */
-function applyView(id) {
-  const view = structuredClone(savedViewById(id).view);
-  store.setState((state) => fitFilters({ ...state, view, appliedViewId: id }));
+/** Shows a copy of a view, so later changes don't reach the original.
+ *
+ * @param {Object} original - A saved view's `view`, or `defaultView`
+ * @param {string | null} appliedViewId - The saved view it belongs to
+ */
+function showView(original, appliedViewId) {
+  const view = structuredClone(original);
+  store.setState((state) => fitFilters({ ...state, view, appliedViewId }));
   showFilters();
   searchInput.value = view.search;
-  focusView(viewsList, id);
 }
 
 /** Saves the name from the dialog: renames the view being renamed, or saves the
@@ -549,17 +555,22 @@ async function updateView() {
   focusView(viewsList, appliedViewId);
 }
 
-/** Save, apply, update, rename, delete or remove corrupted views from the views block.
+/** Save, apply, reset, update, rename, delete or remove corrupted views from the views block.
  * Delete and remove ask first.
  *
- * @param {string} action - `"save"`, `"apply"`, `"update"`, `"rename"`,
+ * @param {string} action - `"save"`, `"apply"`, `"reset"`, `"update"`, `"rename"`,
  * `"delete"` or `"remove-corrupted"`
  * @param {string} [id] - The view the button belongs to
  * @returns {Promise<void>}
  */
 async function runViewAction(action, id) {
-  if (action === "apply") applyView(id);
-  else if (action === "update") await updateView();
+  if (action === "apply") {
+    showView(savedViewById(id).view, id);
+    focusView(viewsList, id);
+  } else if (action === "reset") {
+    showView(defaultView, null);
+    viewsBlock.querySelector('button[data-action="save"]').focus();
+  } else if (action === "update") await updateView();
   else if (action === "save") {
     renamedViewId = null;
     changeSearch();
