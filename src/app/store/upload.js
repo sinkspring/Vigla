@@ -1,8 +1,4 @@
-import {
-  campaignLabel,
-  earliestDate,
-  loaded,
-} from "../../entities/campaign/index.js";
+import { campaignLabel, loaded } from "../../entities/campaign/index.js";
 import { openScreen } from "./screen.js";
 
 /** Puts the data and status from before an upload back, with the upload's
@@ -27,9 +23,8 @@ function restoreData(state, previous, uploadReport) {
   };
 }
 
-/** Puts an upload's data and report into the state and starts the date filter
- * at the data's first day. When the data lacks the open campaign, the list
- * opens and the report says why (ADR-030).
+/** Puts an upload's data and report into the state. When the data lacks the open
+ * campaign, the list opens and the report says why (ADR-030).
  *
  * @param {Object} state - App state
  * @param {Object} data - See mergeUpload
@@ -37,10 +32,8 @@ function restoreData(state, previous, uploadReport) {
  * @returns {Object} A new state
  */
 function applyUpload(state, data, uploadReport) {
-  const filters = { ...state.view.filters, from: earliestDate(data.rows) };
   const next = {
     ...loaded(state, data),
-    view: { ...state.view, filters },
     source: "upload",
     parsing: false,
     uploadReport,

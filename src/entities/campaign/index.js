@@ -1,10 +1,5 @@
 export { fetchSample } from "./api/sample.js";
-export {
-  asOfForRows,
-  earliestDate,
-  latestAsOf,
-  networksIn,
-} from "./model/dataset.js";
+export { asOfForRows, latestAsOf, networksIn } from "./model/dataset.js";
 export { failed, initialLoad, loaded, startLoading } from "./model/load.js";
 export { networkOf } from "./model/metrics.js";
 export { parseRow } from "./model/row.js";
@@ -15,7 +10,10 @@ export {
   currentSort,
   defaultView,
   fitFilters,
+  LAST_DAYS,
   nextSort,
+  rangeDates,
+  rangeForChoice,
   tableOptions,
 } from "./model/view.js";
 export { renderTable, replaceTable } from "./ui/table.js";

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   asOfForRows,
   earliestDate,
+  lastDate,
   latestAsOf,
   networksIn,
 } from "./dataset.js";
@@ -36,5 +37,10 @@ describe("dataset helpers", () => {
   test("earliestDate finds the first day; no rows give null", () => {
     expect(earliestDate(rows)).toBe("2026-10-01");
     expect(earliestDate([])).toBeNull();
+  });
+
+  test("lastDate finds the last day; no rows give null", () => {
+    expect(lastDate(rows)).toBe("2026-10-03");
+    expect(lastDate([])).toBeNull();
   });
 });

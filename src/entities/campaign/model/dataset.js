@@ -45,25 +45,29 @@ function latestAsOf(asOf) {
   return latest;
 }
 
+/** The different `"YYYY-MM-DD"` dates among these rows, earliest first. */
+function daysIn(rows) {
+  return [...new Set(rows.map((row) => row.date))].sort(
+    Temporal.PlainDate.compare,
+  );
+}
+
 /** The earliest `"YYYY-MM-DD"` date among these rows, or null when there are none.
  *
  * @param {Array<Object>} rows - Daily rows
  * @returns {string | null}
  */
 function earliestDate(rows) {
-  let earliest = null;
-  for (const row of rows) {
-    if (
-      earliest === null ||
-      Temporal.PlainDate.compare(
-        Temporal.PlainDate.from(row.date),
-        Temporal.PlainDate.from(earliest),
-      ) < 0
-    ) {
-      earliest = row.date;
-    }
-  }
-  return earliest;
+  return daysIn(rows)[0] ?? null;
 }
 
-export { networksIn, asOfForRows, latestAsOf, earliestDate };
+/** The last `"YYYY-MM-DD"` date among these rows, or null when there are none.
+ *
+ * @param {Array<Object>} rows - Daily rows
+ * @returns {string | null}
+ */
+function lastDate(rows) {
+  return daysIn(rows).at(-1) ?? null;
+}
+
+export { networksIn, asOfForRows, latestAsOf, earliestDate, lastDate };

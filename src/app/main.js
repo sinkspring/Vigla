@@ -18,6 +18,8 @@ import {
   loaded,
   networksIn,
   nextSort,
+  rangeDates,
+  rangeForChoice,
   startLoading,
 } from "../entities/campaign/index.js";
 import {
@@ -71,6 +73,7 @@ const table = document.querySelector("#mainContainer");
 const filterBlock = document.querySelector('search[data-screen="list"]');
 const filterControls = {
   network: document.querySelector("#networkFilter"),
+  range: document.querySelector("#dateRange"),
   from: document.querySelector("#fromDate"),
   to: document.querySelector("#toDate"),
 };
@@ -187,9 +190,26 @@ function showNewData(addData) {
     const next = fitFilters(addData(previous));
     return latestAsOf(next.asOf) ? startRatesLoading(next) : next;
   });
-  const { rows, view, asOf } = store.getState();
-  fillFilters(filterControls, networksIn(rows), view.filters, latestAsOf(asOf));
+  showFilters();
   loadRates();
+}
+
+/** Writes the state's filters into the filter controls. */
+function showFilters() {
+  const { rows, view, asOf } = store.getState();
+  fillFilters(
+    filterControls,
+    networksIn(rows),
+    view.filters,
+    shownDates(),
+    latestAsOf(asOf),
+  );
+}
+
+/** The dates the current range covers. */
+function shownDates() {
+  const { rows, view } = store.getState();
+  return rangeDates(view.filters.range, rows);
 }
 
 /** Fetches USD→EUR rates for the current export date; a late or older answer is
@@ -398,17 +418,30 @@ function changeFilters(changes) {
   }));
 }
 
+/** Switches to fixed dates with one of them changed. The date inputs aren't
+ * filled again: that would erase a date the user is still typing.
+ */
+function changeDate(change) {
+  changeFilters({ range: { kind: "fixed", ...shownDates(), ...change } });
+  filterControls.range.value = "fixed";
+}
+
 filterControls.network.addEventListener("change", (event) => {
   const { value } = event.target;
   changeFilters({ networks: value ? [value] : [] });
 });
 
+filterControls.range.addEventListener("change", (event) => {
+  changeFilters({ range: rangeForChoice(event.target.value, shownDates()) });
+  showFilters();
+});
+
 filterControls.from.addEventListener("change", (event) => {
-  changeFilters({ from: event.target.value || null });
+  changeDate({ from: event.target.value || null });
 });
 
 filterControls.to.addEventListener("change", (event) => {
-  changeFilters({ to: event.target.value || null });
+  changeDate({ to: event.target.value || null });
 });
 
 searchInput.addEventListener(

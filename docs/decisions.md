@@ -136,3 +136,12 @@
   - If a bug appears, it reaches the `error` and `unhandledrejection` handlers, which show a banner with a `Reload` button
   - Notes are written to storage first and to the state after that; if notes can't be read at startup, the app starts without them and mentions it
   - Accepted costs: errors are logged only to the console, so nobody is told about a user's failure
+- ADR-035 — Equality of two views: a small recursive `isEqual` with tests
+  - Key order doesn't matter; array order does, because the order of `columns` is visible in the table
+  - `null` and a missing field are different; views saved by an older version get their missing fields when they are read, before any comparison
+- ADR-036 — Dates inside a view: three kinds of range: all dates, the last N days, and fixed dates
+  - The kind of range is stored in `view`, and its dates are calculated when the table is built
+  - The last N days are counted back from the last day in the loaded data, before filters
+  - All dates is the default
+  - After an upload, all dates and the last N days follow the new data
+  - Accepted costs: fixed dates outside a new upload's data show an empty table

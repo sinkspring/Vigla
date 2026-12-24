@@ -1,4 +1,4 @@
-import { latestAsOf, networksIn } from "./dataset.js";
+import { earliestDate, lastDate, networksIn } from "./dataset.js";
 import { matchesName, networkOf } from "./metrics.js";
 import { visibleColumns } from "./table.js";
 
@@ -17,11 +17,50 @@ const defaultView = {
     { metric: "arpu", n: 7 },
   ],
   sort: { column: "spend", direction: "desc" },
-  filters: { from: "2026-01-01", to: null, networks: [], countries: [] },
+  filters: { range: { kind: "all" }, networks: [], countries: [] },
   search: "",
 };
 
 const TEXT_COLUMNS = ["label", "network"];
+
+/** The day counts offered for a "last N days" range (ADR-036). */
+const LAST_DAYS = [7, 14, 30, 90];
+
+/** Which dates a view covers (ADR-036). A fixed range can have one open end (`null`).
+ *
+ * @typedef {{kind: "all"} | {kind: "last", days: number} | {kind: "fixed", from: string | null, to: string | null}} DateRange
+ */
+
+/** The first and last day a range covers in these rows. The last N days are
+ * counted back from the last day that has data, which is one of the N.
+ *
+ * @param {DateRange} range - `state.view.filters.range`
+ * @param {Array<Object>} rows - All daily rows, before filters
+ * @returns {{from: string | null, to: string | null}} Both null when there are no rows and the range isn't fixed
+ */
+function rangeDates(range, rows) {
+  if (range.kind === "fixed") return { from: range.from, to: range.to };
+
+  const to = lastDate(rows);
+  if (range.kind === "all" || to === null) {
+    return { from: earliestDate(rows), to };
+  }
+  const from = Temporal.PlainDate.from(to).subtract({ days: range.days - 1 });
+  return { from: from.toString(), to };
+}
+
+/** The range for a choice in the list's date control. "Fixed dates" starts from
+ * the dates shown at that moment.
+ *
+ * @param {string} choice - `"all"`, `"fixed"` or a number of days, e.g. `"30"`
+ * @param {{from: string | null, to: string | null}} dates - The shown dates, see rangeDates
+ * @returns {DateRange}
+ */
+function rangeForChoice(choice, dates) {
+  if (choice === "all") return { kind: "all" };
+  if (choice === "fixed") return { kind: "fixed", ...dates };
+  return { kind: "last", days: Number(choice) };
+}
 
 /** DailyRow fields of the dataset: the upload's header fields when present, otherwise
  * the keys present in its rows, which is how the sample gets its field list.
@@ -70,6 +109,7 @@ function currentSort(state) {
 function tableOptions(state) {
   const names = new Map(state.campaigns.map((c) => [c.id, c.name]));
   const { search, filters } = state.view;
+  const { range, networks, countries } = filters;
   const fields = datasetFields(state);
   const campaignIds = search.trim()
     ? [
@@ -84,7 +124,12 @@ function tableOptions(state) {
     asOf: state.asOf,
     columns: state.view.columns,
     fields,
-    filters: { ...filters, campaignIds },
+    filters: {
+      ...rangeDates(range, state.rows),
+      networks,
+      countries,
+      campaignIds,
+    },
     sort: visibleSort(state.view, fields),
   };
 }
@@ -133,10 +178,10 @@ function nextSort(sort, column) {
   return { column, direction: TEXT_COLUMNS.includes(column) ? "asc" : "desc" };
 }
 
-/** Fits the filters to a newly loaded dataset: the end date becomes the latest
- * export date, and a selected network the dataset lacks is cleared.
+/** Fits the filters to a newly loaded dataset: a selected network the dataset
+ * lacks is cleared. The date range stays as it is (ADR-036).
  *
- * @param {Object} state - App state: `rows`, `asOf`, `view`
+ * @param {Object} state - App state: `rows`, `view`
  * @returns {Object} A new state
  */
 function fitFilters(state) {
@@ -148,7 +193,6 @@ function fitFilters(state) {
       ...state.view,
       filters: {
         ...filters,
-        to: latestAsOf(state.asOf),
         networks: networks.includes(filters.networks[0])
           ? filters.networks
           : [],
@@ -159,6 +203,9 @@ function fitFilters(state) {
 
 export {
   defaultView,
+  LAST_DAYS,
+  rangeDates,
+  rangeForChoice,
   currentSort,
   tableOptions,
   campaignTableOptions,

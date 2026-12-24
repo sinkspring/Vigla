@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { rangeDates } from "../../entities/campaign/index.js";
 import { initialState } from "./state.js";
 import { applyUpload, restoreData } from "./upload.js";
 
@@ -26,7 +27,7 @@ const stateOn = (screen) => ({
 });
 
 describe("upload state", () => {
-  test("an upload brings its data, report and first day; the old state stays", () => {
+  test("an upload brings its data and report; the view stays", () => {
     const old = stateOn({ name: "list" });
     const state = applyUpload(old, data, report);
     expect(state).toMatchObject({
@@ -36,9 +37,36 @@ describe("upload state", () => {
       parsing: false,
       uploadReport: report,
     });
-    expect(state.view.filters.from).toBe("2026-10-01");
-    expect(old.view.filters.from).toBe("2026-01-01");
+    expect(state.view).toEqual(old.view);
   });
+
+  test.each([
+    [{ kind: "all" }, "2026-10-01", "2026-10-09"],
+    [{ kind: "last", days: 7 }, "2026-10-03", "2026-10-09"],
+    [
+      { kind: "fixed", from: "2026-09-01", to: "2026-09-30" },
+      "2026-09-01",
+      "2026-09-30",
+    ],
+  ])(
+    "after an upload with newer data %j covers %s to %s",
+    (range, from, to) => {
+      const first = applyUpload(stateOn({ name: "list" }), data, report);
+      const old = {
+        ...first,
+        view: { ...first.view, filters: { ...first.view.filters, range } },
+      };
+      const rows = [
+        ...data.rows,
+        { date: "2026-10-09", campaignId: "unity:1" },
+      ];
+      const state = applyUpload(old, { ...data, rows }, report);
+      expect(rangeDates(state.view.filters.range, state.rows)).toEqual({
+        from,
+        to,
+      });
+    },
+  );
 
   test("an open campaign that is in the upload stays open", () => {
     const screen = { name: "campaign", id: "unity:1" };
