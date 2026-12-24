@@ -54,6 +54,7 @@ import {
   showWarnings,
 } from "../pages/campaign/index.js";
 import { HttpError } from "../shared/api/http.js";
+import { debounce } from "../shared/lib/debounce.js";
 import { createStore } from "../shared/lib/store.js";
 import { parseRoute, routeHref } from "../shared/routes/route.js";
 import { render, updateTable } from "./render.js";
@@ -410,10 +411,13 @@ filterControls.to.addEventListener("change", (event) => {
   changeFilters({ to: event.target.value || null });
 });
 
-searchInput.addEventListener("input", (event) => {
-  const search = event.target.value;
-  store.setState(({ view }) => ({ view: { ...view, search } }));
-});
+searchInput.addEventListener(
+  "input",
+  debounce((event) => {
+    const search = event.target.value;
+    store.setState(({ view }) => ({ view: { ...view, search } }));
+  }, 500),
+);
 
 currency.select.addEventListener("change", (event) => {
   const { value } = event.target;
