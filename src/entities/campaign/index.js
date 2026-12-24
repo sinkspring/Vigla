@@ -3,7 +3,7 @@ export { asOfForRows, latestAsOf, networksIn } from "./model/dataset.js";
 export { failed, initialLoad, loaded, startLoading } from "./model/load.js";
 export { networkOf } from "./model/metrics.js";
 export { parseRow } from "./model/row.js";
-export { buildTable } from "./model/table.js";
+export { buildTable, isMetric } from "./model/table.js";
 export {
   campaignLabel,
   campaignTableOptions,

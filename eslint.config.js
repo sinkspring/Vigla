@@ -16,6 +16,10 @@ const API_FUNCTIONS = [
   "saveAnnotation",
   "deleteAnnotation",
   "removeCorruptedAnnotations",
+  "listViews",
+  "saveView",
+  "deleteView",
+  "removeCorruptedViews",
 ];
 
 /** Browser globals that read or write storage or the network. */

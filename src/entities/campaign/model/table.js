@@ -99,6 +99,15 @@ const METRICS = {
   },
 };
 
+/** Whether a value is the name of a metric a column can show.
+ *
+ * @param {unknown} name - e.g. `"roas"`
+ * @returns {boolean}
+ */
+function isMetric(name) {
+  return Object.hasOwn(METRICS, name);
+}
+
 /** Turns a column request into a full column definition with its key and label.
  *
  * @param {{metric: string, n?: number}} column - e.g. `{ metric: "roas", n: 7 }`
@@ -318,4 +327,4 @@ function buildTable(
   };
 }
 
-export { visibleColumns, buildTable };
+export { isMetric, visibleColumns, buildTable };

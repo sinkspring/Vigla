@@ -1,11 +1,19 @@
+import {
+  deleteItem,
+  isValidId,
+  putItem,
+  readItems,
+  removeCorruptedItems,
+} from "../../../shared/api/storage.js";
 import { validateAnnotation, withDefaults } from "../model/annotation.js";
 
-/** Where annotations live; these keys are known only to this module (ADR-023). */
+/** Where annotations live; the key is known only to this module (ADR-023). */
 const STORAGE_KEY = "vigla:annotations";
-const CORRUPT_KEY = "vigla:annotations:corrupt";
 
 /** Current stored shape; version 0 was a plain array of annotations (ADR-023). */
 const VERSION = 1;
+
+/** @typedef {import("../../../shared/api/storage.js").Store} Store */
 
 /** Optional fields that get their default when missing (docs/domain.md, section 5). */
 const OPTIONAL_FIELDS = [
@@ -15,16 +23,6 @@ const OPTIONAL_FIELDS = [
   "author",
   "campaignId",
 ];
-
-/**
- * Whether a value can be an annotation id: a non-empty string.
- *
- * @param {unknown} value
- * @returns {boolean}
- */
-function isValidId(value) {
-  return typeof value === "string" && value.length > 0;
-}
 
 /**
  * Whether a value is a timestamp the UI can format (docs/domain.md, section 5).
@@ -40,78 +38,6 @@ function isValidCreatedAt(value) {
   } catch {
     return false;
   }
-}
-
-/**
- * The part of `localStorage` this module uses; tests pass an in-memory fake.
- *
- * @typedef {Object} Store
- * @property {(key: string) => string | null} getItem
- * @property {(key: string, value: string) => void} setItem
- */
-
-/**
- * Writes the annotations in the current shape (ADR-023).
- *
- * @param {Store} store
- * @param {unknown[]} items
- */
-function write(store, items) {
-  store.setItem(STORAGE_KEY, JSON.stringify({ version: VERSION, items }));
-}
-
-/**
- * Appends one raw value to the corrupt log (ADR-023). The log is a JSON array
- * of strings, one per corruption, so an older backup is never overwritten. A
- * value that is already in the log is not added again.
- *
- * @param {Store} store
- * @param {string} entry
- */
-function appendCorrupt(store, entry) {
-  const raw = store.getItem(CORRUPT_KEY);
-  const entries = [];
-  if (raw != null) {
-    try {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) entries.push(...parsed);
-      else entries.push(raw);
-    } catch {
-      entries.push(raw);
-    }
-  }
-  if (entries.includes(entry)) return;
-  entries.push(entry);
-  store.setItem(CORRUPT_KEY, JSON.stringify(entries));
-}
-
-/**
- * Reads the stored items without checking them, so a save keeps the items it
- * does not understand. Unreadable data is appended to the corrupt log and
- * reported (ADR-023); bad data is returned, not thrown.
- *
- * @param {Store} store
- * @returns {{ items: unknown[], corrupted: boolean }}
- */
-function readItems(store) {
-  const raw = store.getItem(STORAGE_KEY);
-  if (raw == null) return { items: [], corrupted: false };
-
-  let value;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    appendCorrupt(store, raw);
-    return { items: [], corrupted: true };
-  }
-
-  // Version 0 stored a plain array; newer versions store `{ version, items }`.
-  const items = Array.isArray(value) ? value : value?.items;
-  if (!Array.isArray(items)) {
-    appendCorrupt(store, raw);
-    return { items: [], corrupted: true };
-  }
-  return { items, corrupted: false };
 }
 
 /**
@@ -149,7 +75,7 @@ function toAnnotation(item) {
  * @returns {Promise<{ annotations: Object[], corrupted: boolean }>}
  */
 async function listAnnotations(store) {
-  const { items, corrupted } = readItems(store);
+  const { items, corrupted } = readItems(store, STORAGE_KEY);
   const annotations = [];
   let badData = corrupted;
 
@@ -176,12 +102,7 @@ async function listAnnotations(store) {
 async function saveAnnotation(store, annotation) {
   const normalized = toAnnotation(annotation);
   if (normalized === null) return;
-
-  const { items } = readItems(store);
-  const index = items.findIndex((item) => item?.id === normalized.id);
-  if (index === -1) items.push(normalized);
-  else items[index] = normalized;
-  write(store, items);
+  putItem(store, STORAGE_KEY, VERSION, normalized);
 }
 
 /**
@@ -193,10 +114,7 @@ async function saveAnnotation(store, annotation) {
  * @returns {Promise<void>}
  */
 async function deleteAnnotation(store, id) {
-  const { items } = readItems(store);
-  const remaining = items.filter((item) => item?.id !== id);
-  if (remaining.length === items.length) return;
-  write(store, remaining);
+  deleteItem(store, STORAGE_KEY, VERSION, id);
 }
 
 /**
@@ -208,13 +126,12 @@ async function deleteAnnotation(store, id) {
  * @returns {Promise<void>}
  */
 async function removeCorruptedAnnotations(store) {
-  const { items } = readItems(store);
-  const valid = [];
-  for (const item of items) {
-    if (toAnnotation(item) === null) appendCorrupt(store, JSON.stringify(item));
-    else valid.push(item);
-  }
-  write(store, valid);
+  removeCorruptedItems(
+    store,
+    STORAGE_KEY,
+    VERSION,
+    (item) => toAnnotation(item) !== null,
+  );
 }
 
 export {

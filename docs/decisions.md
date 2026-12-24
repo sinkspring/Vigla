@@ -74,6 +74,7 @@
   - The corrupted notes are saved under `vigla:annotations:corrupt`
   - If data is corrupted, the storage module returns `{ annotations, corrupted }` and the UI shows a message; the `Remove corrupted` button moves invalid items to the log (in the future updates corrupted data will be sent to backend for debugging and that part of the storage will be cleared)
   - Optional fields that fail validation are reset to default
+  - Saved views follow the same rules under `vigla:views`. A column with an unknown metric is dropped and the UI says that some columns could not be shown; a view with no columns left counts as corrupted
 - ADR-024 — Load status: `state.load = { status, error }`, five statuses: `notLoaded`, `loading`, `loaded`, `empty`, `failed`. `rows`, `campaigns` and `asOf` stay top-level; `error` is set only in `failed`. Pure transitions `startLoading(state)`, `loaded(state, data)`, `failed(state, error)`; `loaded` picks `empty` when `data.rows` is empty
   - A file-level upload problem or an upload with no accepted rows restores the previous data and status only and goes to the upload report, not to `failed`
   - During an upload the status is `loading`; the flag `state.parsing` changes its text to "Parsing…" and is not a sixth status
