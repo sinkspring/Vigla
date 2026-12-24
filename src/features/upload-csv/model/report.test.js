@@ -23,6 +23,10 @@ describe("upload report", () => {
     expect(exportDateProblem("2026-12-23", today).reason).toMatch(/future/);
   });
 
+  test("an export date with a five-digit year is in the future", () => {
+    expect(exportDateProblem("20266-12-01", today).reason).toMatch(/future/);
+  });
+
   test("a good import reports its counts and campaign names", () => {
     expect(uploadReport(result, "2026-10-05")).toEqual({
       ok: true,

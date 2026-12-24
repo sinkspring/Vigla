@@ -21,7 +21,9 @@ function fileProblem(reason) {
  */
 function exportDateProblem(exportDate, today) {
   if (!exportDate) return fileProblem("Enter the day the export was made.");
+  // Temporal can't read a year longer than four digits, which Safari may let through
   if (
+    exportDate.length > "YYYY-MM-DD".length ||
     Temporal.PlainDate.compare(Temporal.PlainDate.from(exportDate), today) > 0
   ) {
     return fileProblem("The day the export was made cannot be in the future.");

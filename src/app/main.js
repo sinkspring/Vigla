@@ -419,10 +419,20 @@ function changeFilters(changes) {
 }
 
 /** Switches to fixed dates with one of them changed. The date inputs aren't
- * filled again: that would erase a date the user is still typing.
+ * filled again: that would erase a date the user is still typing. A year longer
+ * than four digits, which Safari may let through, puts the previous date back.
+ *
+ * @param {HTMLInputElement} input
+ * @param {"from" | "to"} end - The end of the range the input sets
  */
-function changeDate(change) {
-  changeFilters({ range: { kind: "fixed", ...shownDates(), ...change } });
+function changeDate(input, end) {
+  const dates = shownDates();
+  if (input.value.length > "YYYY-MM-DD".length) {
+    input.value = dates[end] ?? "";
+    return;
+  }
+  const range = { kind: "fixed", ...dates, [end]: input.value || null };
+  changeFilters({ range });
   filterControls.range.value = "fixed";
 }
 
@@ -437,11 +447,11 @@ filterControls.range.addEventListener("change", (event) => {
 });
 
 filterControls.from.addEventListener("change", (event) => {
-  changeDate({ from: event.target.value || null });
+  changeDate(event.target, "from");
 });
 
 filterControls.to.addEventListener("change", (event) => {
-  changeDate({ to: event.target.value || null });
+  changeDate(event.target, "to");
 });
 
 searchInput.addEventListener(
