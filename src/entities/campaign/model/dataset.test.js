@@ -25,6 +25,10 @@ describe("dataset helpers", () => {
     });
   });
 
+  test("asOfForRows gives an empty result for no rows", () => {
+    expect(asOfForRows([], "2026-10-05")).toEqual({});
+  });
+
   test("latestAsOf takes the latest date of any network", () => {
     const asOf = { applovin: "2026-10-05", unity: "2026-11-01" };
     expect(latestAsOf(asOf)).toBe("2026-11-01");

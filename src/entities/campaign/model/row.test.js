@@ -49,6 +49,13 @@ describe("parseRow", () => {
     expect(parseRow(recordWith({ country: "us" }), 2).row.country).toBe("US");
   });
 
+  test.each([
+    ["UK", "GB"],
+    ["el", "GR"],
+  ])("country %s becomes the ISO code %s", (country, iso) => {
+    expect(parseRow(recordWith({ country }), 2).row.country).toBe(iso);
+  });
+
   test('impressions is null when empty and "0" is zero', () => {
     expect(
       parseRow(recordWith({ impressions: "" }), 2).row.impressions,

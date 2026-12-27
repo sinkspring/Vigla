@@ -54,6 +54,8 @@ const row = {
 | `adRevD{n}`             | number \| null      | measure, cohort, cumulative | USD                              | as above                                           | `410.30` (n = 7)      |
 | `revD{n}`               | number \| null      | measure, cohort, cumulative | USD, total as reported           | as above; only when the source has no IAP/ad split | `649.40` (n = 7)      |
 
+A row from an upload can also have `unfinished`: the cohort fields that weren't final on their file's export date, e.g. `['iapRevD7']`. Their values are `null`. While the IAP or ad part of a window is unfinished, revenue for it is unknown, unless the row has a final `revD{n}`. Ad revenue next to an unfinished `revD{n}` is unknown too.
+
 `{n}` is any window a source provides, commonly 0, 1, 3, 7, 14 and 30. Required: `date`, `campaignId`, `spend`, `installs`.
 
 ### `Campaign` — dimension, key `id`
@@ -108,10 +110,10 @@ Every metric is Σ numerator ÷ Σ denominator over the group. Two filters apply
 
 Revenue per row:
 
-- `iapDn` = net `iapRevDn × (1 − fee) ÷ (1 + vat)` by default, or gross `iapRevDn`; a global switch picks.
-- `revenueDn` = `iapDn + adRevDn` if the source has both, otherwise whichever it has, otherwise `revDn`.
+- `iapDn` = net `iapRevDn × (1 − fee) ÷ (1 + vat)`. A row with no country, or with one that has no rate of its own, uses the standard 30% fee and VAT 0. A switch to gross `iapRevDn` is planned for the React version.
+- `revenueDn` = `iapDn + adRevDn` if the row has both, `iapDn` if it has only IAP, otherwise `revDn` as reported, otherwise `adRevDn`. A total has no IAP part to reduce, so it is not made net; it goes before ad revenue alone, which would leave out the rest of it.
 
-ROAS is total ROAS from `revenueDn`, so it works with whatever revenue a source has; IAP ROAS and Ad ROAS appear only where the split exists. The header names what went in ("IAP net + ad", "IAP only", "total as reported"), per network when they differ.
+ROAS is total ROAS from `revenueDn`, so it works with whatever revenue a source has; IAP ROAS and Ad ROAS appear only where the split exists. A label above the table names what went in ("IAP net + ad", "IAP net only", "ad only", "total as reported"), per network when they differ.
 
 | Metric                   | Formula from fields                 | Additive? | Over a group                     | Denominator 0        | Display format     |
 | ------------------------ | ----------------------------------- | --------- | -------------------------------- | -------------------- | ------------------ |
@@ -129,13 +131,13 @@ ROAS is total ROAS from `revenueDn`, so it works with whatever revenue a source 
 
 **Coverage** = spend of the rows that pass ÷ the group's spend.
 
-| State     | When                         | Cell                                                                               |
-| --------- | ---------------------------- | ---------------------------------------------------------------------------------- |
-| value     | coverage 100%                | `32.5%`                                                                            |
-| partial   | coverage 50% to under 100%   | `32.5%*`; tooltip names what's missing ("cohorts after Aug 3", "Meta: no revenue") |
-| blank     | coverage < 50%               | empty; tooltip gives the reason ("matures Aug 17")                                 |
-| undefined | denominator 0                | `—`                                                                                |
-| hidden    | no loaded row has the fields | the column, option or filter isn't shown                                           |
+| State     | When                         | Cell                                                             |
+| --------- | ---------------------------- | ---------------------------------------------------------------- |
+| value     | coverage 100%                | `32.5%`                                                          |
+| partial   | coverage 50% to under 100%   | `32.5%*`; tooltip gives the coverage ("Based on 65.0% of spend") |
+| blank     | coverage < 50%               | empty                                                            |
+| undefined | denominator 0                | `—`                                                              |
+| hidden    | no loaded row has the fields | the column, option or filter isn't shown                         |
 
 ### CalcROAS: predicted ROAS (custom metric, a benchmark-scaled extrapolation)
 
@@ -199,6 +201,7 @@ An annotation is a dated note on one campaign or on all of them; the campaign de
 
 ## 7. Planned
 
+- React version: tooltips that name what a cell is missing ("cohorts after Aug 3", "Meta: no revenue", "matures Aug 17"), as an optional field of a table cell
 - v2: merge uploads by date, campaign and `asOf`, keeping cohorts up to a maximum window such as D180; an MMP file covering several networks counts as one upload per network
 - v2: country tiers and saved country groups
 - v2: sidebar filters (instead of search bar above the table): checkbox lists (network, country) and range filters on aggregated metrics (e.g. spend per campaign)

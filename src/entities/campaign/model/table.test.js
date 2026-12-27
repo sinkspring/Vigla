@@ -33,7 +33,7 @@ describe("buildTable", () => {
     // Meta: 4,100 of 6,300 spend is D7-mature → 65% coverage
     expect(cellsOf("meta:23861450").roasD7).toMatchObject({
       state: "partial",
-      text: "21.2%*",
+      text: "16.7%*",
     });
     // Mintegral: no impressions → 0% coverage
     expect(cellsOf("mintegral:77d0e1").cpm).toMatchObject({
@@ -333,8 +333,8 @@ describe("buildTable", () => {
         text: "€5.00",
       });
       expect(table.total.cells.roasD7).toMatchObject({
-        value: 0.5,
-        text: "50.0%",
+        value: 0.375, // net IAP 50 × 0.75, over spend 100
+        text: "37.5%",
       });
       expect(table.total.cells.rrD7).toMatchObject({
         value: 0.3,

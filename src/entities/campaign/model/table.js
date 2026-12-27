@@ -1,6 +1,7 @@
 import * as metrics from "./metrics.js";
 import * as sorting from "../../../shared/lib/sorting.js";
 import * as format from "./format.js";
+import { revenueLabel } from "./revenue-label.js";
 
 /** Cells with less coverage than this are blank (ADR-012). */
 const MIN_COVERAGE = 0.5;
@@ -230,6 +231,8 @@ function sortValueOf(column, columnDefs, attributes) {
  * Cohort metrics get one column per window: key `${metric}D${n}`, label `${label} D${n}`.
  * Other metrics use the metric name as key and the definition's label.
  *
+ * `revenueLabel` says what the shown revenue columns contain, or is null without them.
+ *
  * The total row is blended. It is computed from all filtered rows, not averaged across groups.
  *
  * @param {Array<Object>} rows - Daily rows
@@ -245,7 +248,7 @@ function sortValueOf(column, columnDefs, attributes) {
  * @param {{column: string, direction?: "asc" | "desc"}} [options.sort] - Column key, e.g. "spend" or "roasD7", an attribute name, or "label" to sort by row name; the total row is never sorted
  * @param {"USD" | "EUR"} [options.currency="USD"] - Display currency; falls back to USD when `rate` is null or omitted
  * @param {number | null} [options.rate=null] - Rate from USD to the display currency; must be 1 for USD and a positive finite number for EUR
- * @returns {{columns: Array<{key: string, label: string}>, rows: Array<{key: string, label: string, attributes: Object, cells: Object}>, total: {key: string, label: string, attributes: Object, cells: Object}}}
+ * @returns {{columns: Array<{key: string, label: string}>, rows: Array<{key: string, label: string, attributes: Object, cells: Object}>, total: {key: string, label: string, attributes: Object, cells: Object}, revenueLabel: string | null}}
  * @throws {Error} If a column names an unknown metric, `sort.column` matches no column key or attribute, or the currency/rate pair is invalid
  */
 function buildTable(
@@ -315,6 +318,10 @@ function buildTable(
     ? sorting.sortRows(tableRows, sortValue, sort.direction)
     : tableRows;
 
+  const revenueWindows = columnDefs
+    .filter((column) => column.source === "revenue")
+    .map((column) => column.n);
+
   return {
     columns: columnDefs.map(({ key, label }) => ({ key, label })),
     rows: sortedRows,
@@ -324,6 +331,7 @@ function buildTable(
       attributes: attributesOf(null),
       cells: buildCells(filtered),
     },
+    revenueLabel: revenueLabel(filtered, [...new Set(revenueWindows)], asOf),
   };
 }
 

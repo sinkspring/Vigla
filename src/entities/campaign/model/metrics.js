@@ -1,3 +1,5 @@
+import { storeFee, vatOf } from "./net-rates.js";
+
 /**
  * One daily row: date × campaign × country (ADR-001). See docs/domain.md, "Data dictionary".
  * Cohort fields (`retainedD{n}`, `payersD{n}`, `iapRevD{n}`, `adRevD{n}`, `revD{n}`)
@@ -11,6 +13,7 @@
  * @property {number} installs
  * @property {number | null} [impressions]
  * @property {number | null} [clicks]
+ * @property {Array<string>} [unfinished] - Cohort fields that weren't final when their file was exported, e.g. `["iapRevD7"]`
  */
 
 /**
@@ -92,38 +95,74 @@ function groupBy(rows, keyFunc) {
   return Object.groupBy(rows, keyFunc);
 }
 
+/** Last install day that is mature, by window and export date, filled by {@link isMature}. */
+const lastMatureDates = new Map();
+
 /** Whether a cohort is old enough for day-n metrics: `date + n ≤ asOf` (ADR-003).
  *
- * @param {string | Temporal.PlainDate} date - Install date of the cohort (the row's date)
+ * This runs for every row, so `asOf − n` is worked out once per window and export
+ * date, and dates are compared as strings: `"YYYY-MM-DD"` sorts by date.
+ *
+ * @param {string} date - Install date of the cohort (the row's date), `"YYYY-MM-DD"`
  * @param {number} n - Cohort window in days, e.g. 7 for D7
  * @param {string | Temporal.PlainDate} asOf - Last day the upload's revenue covers
  * @returns {boolean}
  */
 function isMature(date, n, asOf) {
-  const asOfT = Temporal.PlainDate.from(asOf);
-  const dateT = Temporal.PlainDate.from(date);
-
-  return Temporal.PlainDate.compare(dateT.add({ days: n }), asOfT) <= 0;
+  const key = `${asOf} ${n}`;
+  let lastMature = lastMatureDates.get(key);
+  if (lastMature === undefined) {
+    lastMature = Temporal.PlainDate.from(asOf).subtract({ days: n }).toString();
+    lastMatureDates.set(key, lastMature);
+  }
+  return date <= lastMature;
 }
 
-/** Revenue of one row for day-n cohort, gross: `iapRevDn + adRevDn` when both exist,
- * otherwise whichever exists, otherwise `revDn` (domain.md, "Revenue per row").
+/** What the day-n revenue of one row is made of (domain.md, "Revenue per row").
+ *
+ * A reported total is used when there is no IAP revenue, even next to ad revenue,
+ * because ad revenue alone would leave out the rest of the total. When the IAP or
+ * ad part wasn't final in its file, the other part alone isn't the row's revenue;
+ * the same goes for ad revenue next to a total that wasn't final.
+ *
+ * @param {Object} row - One daily row
+ * @param {number} n - Cohort window in days, e.g. 7 for D7
+ * @returns {"iapAndAd" | "iap" | "total" | "ad" | null} null when the row has no revenue for that window
+ */
+function revenueKind(row, n) {
+  const hasIap = row[`iapRevD${n}`] != null;
+  const hasAd = row[`adRevD${n}`] != null;
+  if (hasIap && hasAd) return "iapAndAd";
+
+  const hasTotal = row[`revD${n}`] != null;
+  const isUnfinished = (field) => row.unfinished?.includes(`${field}${n}`);
+  if (isUnfinished("iapRevD") || isUnfinished("adRevD")) {
+    return hasTotal ? "total" : null;
+  }
+
+  if (hasIap) return "iap";
+  if (hasTotal) return "total";
+  return hasAd && !isUnfinished("revD") ? "ad" : null;
+}
+
+/** Revenue of one row for day-n cohort. IAP revenue is net of the store fee and
+ * VAT (ADR-005); ad revenue and a reported total are used as they are.
  *
  * Returns null when the row has no revenue for that window (immature or not tracked, ADR-006).
- * Net IAP (store fee, VAT, ADR-005) is not applied yet.
  *
  * @param {Object} row - One daily row
  * @param {number} n - Cohort window in days, e.g. 7 for D7
  * @returns {number | null}
  */
 function revenueD(row, n) {
-  const iap = row[`iapRevD${n}`];
-  const ad = row[`adRevD${n}`];
-  if (iap != null && ad != null) return iap + ad;
-  if (iap != null) return iap;
-  if (ad != null) return ad;
+  const kind = revenueKind(row, n);
+  if (kind === null) return null;
+  if (kind === "total") return row[`revD${n}`];
+  if (kind === "ad") return row[`adRevD${n}`];
 
-  return row[`revD${n}`] ?? null;
+  const fee = storeFee(row.country, row.date);
+  const netIap = (row[`iapRevD${n}`] * (1 - fee)) / (1 + vatOf(row.country));
+  return kind === "iap" ? netIap : netIap + row[`adRevD${n}`];
 }
 
 /** Network of a campaign: the part of its id before the colon
@@ -189,6 +228,18 @@ function asOfForRow(row, asOf) {
   return asOf?.[networkOf(row.campaignId)] ?? null;
 }
 
+/** Whether a row is old enough for day-n metrics under its network's export date.
+ *
+ * @param {DailyRow} row
+ * @param {number} n - Cohort window in days, e.g. 7 for D7
+ * @param {string | Temporal.PlainDate | Object<string, string>} asOf - Export date per network, or one date for all rows
+ * @returns {boolean} false when the row's network has no export date
+ */
+function isMatureRow(row, n, asOf) {
+  const cutoff = asOfForRow(row, asOf);
+  return cutoff != null && isMature(row.date, n, cutoff);
+}
+
 /** Sums one group of rows into slices, one per kind of metric input,
  * each with its own coverage (ADR-012).
  *
@@ -199,10 +250,7 @@ function asOfForRow(row, asOf) {
  */
 function aggregate(rows, n, asOf) {
   const totalSpend = sumBy(rows, "spend");
-  const mature = rows.filter((row) => {
-    const cutoff = asOfForRow(row, asOf);
-    return cutoff != null && isMature(row.date, n, cutoff);
-  });
+  const mature = rows.filter((row) => isMatureRow(row, n, asOf));
 
   const totals = (passing) => {
     const spend = sumBy(passing, "spend");
@@ -334,6 +382,8 @@ export {
   safeDivide,
   groupBy,
   isMature,
+  isMatureRow,
+  revenueKind,
   revenueD,
   networkOf,
   filterRows,

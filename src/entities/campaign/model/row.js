@@ -6,6 +6,12 @@ const NUMBER_PATTERN = /^-?\d+(?:\.\d+)?$/;
 
 const COUNTRY_PATTERN = /^[A-Za-z]{2}$/;
 
+/** Common codes that differ from ISO 3166-1; VAT and store fees are looked up by the ISO code. */
+const COUNTRY_ALIASES = new Map([
+  ["UK", "GB"],
+  ["EL", "GR"],
+]);
+
 const COHORT_FIELD = /^(retainedD|payersD|iapRevD|adRevD|revD)\d+$/;
 
 /** The fixed fields of DailyRow, in output order (docs/domain.md, section 2). */
@@ -87,10 +93,13 @@ function parseField(field, text, kind, required) {
       return /^[^\s:]+:\S+$/.test(text)
         ? { value: text }
         : { reason: "expected network:id" };
-    case "country":
-      return COUNTRY_PATTERN.test(text)
-        ? { value: text.toUpperCase() }
-        : { reason: "not an ISO alpha-2 code" };
+    case "country": {
+      if (!COUNTRY_PATTERN.test(text)) {
+        return { reason: "not an ISO alpha-2 code" };
+      }
+      const code = text.toUpperCase();
+      return { value: COUNTRY_ALIASES.get(code) ?? code };
+    }
     case "integer":
       return parseNumber(text, true);
     case "number":

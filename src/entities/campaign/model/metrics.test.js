@@ -142,7 +142,8 @@ describe("aggregate", () => {
 
   test("ROAS D7 ignores cohorts younger than 7 days", () => {
     const { revenue } = aggregate(rowsOf("meta:23861450"), 7, asOf);
-    expect(revenue.sum).toBe(870);
+    // Net IAP (360 + 375) × 0.75 + ad 135
+    expect(revenue.sum).toBeCloseTo(686.25, 4);
     expect(revenue.spend).toBe(4100);
     expect(revenue.coverage).toBeCloseTo(4100 / 6300, 4);
   });
@@ -159,12 +160,14 @@ describe("aggregate", () => {
     expect(value).not.toBeCloseTo((36070 / 1447000) * 1000, 4);
   });
 
-  test("whole fixture matches the oracle: ROAS D7 over mature spend", () => {
+  test("whole fixture: net ROAS D7 over mature spend", () => {
     const { revenue, all } = aggregate(fixture, 7, asOf);
-    expect(revenue.sum).toBe(5590);
+    // Net IAP: US 1,620 × 0.75, DE 705 × 0.75 ÷ 1.19, BR 10 × 0.7;
+    // ad 2,945; Mintegral total 310
+    expect(revenue.sum).toBeCloseTo(4921.3277, 4);
     expect(revenue.spend).toBe(26250);
     expect(all.spend).toBe(36070);
-    expect(roas(revenue.sum, revenue.spend)).toBeCloseTo(0.213, 4);
+    expect(roas(revenue.sum, revenue.spend)).toBeCloseTo(0.1875, 4);
     expect(revenue.coverage).toBeCloseTo(26250 / 36070, 4);
   });
 
@@ -343,8 +346,9 @@ describe("ipm", () => {
 });
 
 describe("revenueD", () => {
-  test("adds IAP and ad revenue when the source has both", () => {
-    expect(revenueD(rowsOf("applovin:5f8a66qb")[0], 7)).toBe(650);
+  test("adds net IAP and ad revenue when the source has both", () => {
+    // US: 240 × 0.75 + 410
+    expect(revenueD(rowsOf("applovin:5f8a66qb")[0], 7)).toBe(590);
   });
 
   test("falls back to revDn when there is no IAP/ad split", () => {
@@ -364,6 +368,46 @@ describe("revenueD", () => {
 
   test("a real IAP zero wins over the revDn fallback", () => {
     expect(revenueD({ iapRevD7: 0, adRevD7: null, revD7: 99 }, 7)).toBe(0);
+  });
+
+  test.each([
+    ["US", "2026-10-10", 239.1, 179.325],
+    ["GB", "2026-10-10", 100, 62.5],
+    ["GB", "2026-06-29", 100, 58.3333],
+    ["BR", "2026-10-10", 100, 70],
+  ])("%s, %s: gross IAP %d → net %d", (country, date, iapRevD7, net) => {
+    expect(revenueD({ country, date, iapRevD7 }, 7)).toBeCloseTo(net, 4);
+  });
+
+  test("the example in docs/domain.md has a net ROAS D7 of 19.66%", () => {
+    const row = {
+      date: "2026-10-10",
+      country: "US",
+      iapRevD7: 239.1,
+      adRevD7: 410.3,
+    };
+    expect(roas(revenueD(row, 7), 2998.4)).toBeCloseTo(0.1966, 4);
+  });
+
+  test("a reported total wins over ad revenue when there is no IAP", () => {
+    expect(revenueD({ adRevD7: 40, revD7: 100 }, 7)).toBe(100);
+  });
+
+  describe("proposed", () => {
+    test("one part alone isn't the revenue while the other is unfinished", () => {
+      const ad = { adRevD7: 40, iapRevD7: null, unfinished: ["iapRevD7"] };
+      expect(revenueD(ad, 7)).toBeNull();
+      const iap = { adRevD7: null, iapRevD7: 40, unfinished: ["adRevD7"] };
+      expect(revenueD(iap, 7)).toBeNull();
+      expect(revenueD({ ...ad, revD7: 100 }, 7)).toBe(100);
+      const total = { adRevD7: 40, revD7: null, unfinished: ["revD7"] };
+      expect(revenueD(total, 7)).toBeNull();
+    });
+
+    test("no country: 30% fee and no VAT", () => {
+      const row = { country: null, date: "2026-10-10", iapRevD7: 100 };
+      expect(revenueD(row, 7)).toBe(70);
+    });
   });
 });
 
@@ -418,9 +462,10 @@ describe("revenue", () => {
     expect(revenue(650)).toBe(650);
   });
 
-  test("AppLovin US revenue D7, gross, mature cohorts = 1,950", () => {
+  test("AppLovin US revenue D7, net, mature cohorts = 1,770", () => {
     const slice = aggregate(rowsOf("applovin:5f8a66qb"), 7, asOf).revenue;
-    expect(revenue(slice.sum)).toBe(1950);
+    // 720 × 0.75 + 1,230
+    expect(revenue(slice.sum)).toBe(1770);
   });
 });
 
@@ -433,11 +478,11 @@ describe("roas", () => {
     expect(roas(100, 0)).toBeNull();
   });
 
-  test("Meta ROAS D7, gross: 870 / 4,100 mature spend, not / 6,300", () => {
+  test("Meta ROAS D7, net: 686.25 / 4,100 mature spend, not / 6,300", () => {
     const slice = aggregate(rowsOf("meta:23861450"), 7, asOf).revenue;
     const value = roas(slice.sum, slice.spend);
-    expect(value).toBeCloseTo(870 / 4100, 4);
-    expect(value).not.toBeCloseTo(870 / 6300, 4);
+    expect(value).toBeCloseTo(686.25 / 4100, 4);
+    expect(value).not.toBeCloseTo(686.25 / 6300, 4);
   });
 });
 
@@ -475,6 +520,6 @@ describe("per-network export dates", () => {
 
     expect(retained.sum).toBe(10);
     expect(retained.coverage).toBe(0.5);
-    expect(revenue.sum).toBe(5);
+    expect(revenue.sum).toBe(3.75); // US: 5 × 0.75
   });
 });
