@@ -13,12 +13,14 @@
   - Averaging immature cohorts with mature ones understates the metric, so the cell stays empty rather than showing a low value as if it were final
   - Maturity uses the network’s export date from its last upload, so rows kept from an earlier upload can mature under a newer date
   - Longer windows are currently out of scope and will be added in v2
+  - Cohort values that aren't final on their own export date are stored as `null` and named in the row's unfinished list, so a later upload can't make them look final. While the IAP or ad part of a window is unfinished, its revenue is unknown, unless the row has a final total. Ad revenue next to an unfinished total is unknown too
 - ADR-004 — Campaign identity: `network:networkCampaignID`
   - Network is a campaign attribute and can be read from the ID
   - Names can change while a campaign runs; the network's ID does not
 - ADR-005 — IAP revenue: raw data is gross; net is calculated in the dashboard from current Apple/Google policies
   - Networks and MMP providers usually show only gross revenue, and platform policy per country might change, so it's better to have a custom implementation that can be easily changed (rates changed several times in 2025–26)
   - Net also removes VAT, using the `vat` rate of the row's country (domain.md)
+  - v1 has only Google Play's fees, chosen by install date
 - ADR-006 — Missing data: "no data" is always `null`; a metric column is hidden when the dataset has none of the fields it reads, per dataset rather than per network: `all` reads `spend` and `installs`, `impressions` reads `impressions`, `retained` reads `retainedD{n}`, `payers` reads `payersD{n}`, and `revenue` reads `iapRevD{n}`, `adRevD{n}` or `revD{n}`
   - `sumBy` skips `null` and returns `null` when no row has a value, so "no data" stays distinguishable from a real 0
 - ADR-007 — Language: plain JavaScript first, TypeScript once the domain functions are stable
@@ -43,8 +45,9 @@
   - Accepted costs: integer-like keys are ordered before others, and `Object.groupBy` needs browsers from March 2024
 - ADR-014 — Date representation: Temporal.PlainDate for dates inside the dashboard; incoming data and persisted saved views store dates as ISO strings ("YYYY-MM-DD"). The conversion is carried out by one internal function (`parseRow`)
   - Flexibility when working with dates: no need to worry about time zones, and all the validation takes place in one place
-  - Dates in data, state, view and storage are ISO strings ("YYYY-MM-DD"); functions convert them to `Temporal.PlainDate` inside themselves to compare or add days. `parseRow` validates every date in an uploaded row and keeps the string.
-  - Accepted cost: the same string is converted many times, which adds to the table-build time on large files.
+  - Dates in data, state, view and storage are ISO strings ("YYYY-MM-DD"); functions convert them to `Temporal.PlainDate` inside themselves to compare or add days. `parseRow` validates every date in an uploaded row and keeps the string
+  - `isMature` works out one cutoff date per window and export date and compares it with row dates as ISO strings, because it runs for every row
+  - Accepted cost: the same string is converted many times, which adds to the table-build time on large files
 - ADR-015 — Money and rounding: amounts stay unrounded USD numbers (JS `number`) in data and calculations; values are rounded only for display, in `formatMetric` with `Intl.NumberFormat`
   - Ratios are Σ ÷ Σ over unrounded values, so a rounded intermediate never reaches a metric (CPI rounded to $3.77 before reuse would mess with totals and ROAS)
   - Sources deliver amounts with cent precision (2 decimals), and float error (`0.1 + 0.2`) is far below the 2 decimals shown
@@ -78,16 +81,17 @@
 - ADR-024 — Load status: `state.load = { status, error }`, five statuses: `notLoaded`, `loading`, `loaded`, `empty`, `failed`. `rows`, `campaigns` and `asOf` stay top-level; `error` is set only in `failed`. Pure transitions `startLoading(state)`, `loaded(state, data)`, `failed(state, error)`; `loaded` picks `empty` when `data.rows` is empty
   - A file-level upload problem or an upload with no accepted rows restores the previous data and status only and goes to the upload report, not to `failed`
   - During an upload the status is `loading`; the flag `state.parsing` changes its text to "Parsing…" and is not a sixth status
-  - `loaded` also sets `fields`: the upload's field list, or `null` for the sample. `asOf` is `null` before the first load, then a map of network → export date
-- ADR-025 — CSV parser: hand-written four-state machine (start of field, unquoted, quoted, after a closing quote) with BOM, CRLF, doubled quotes, line breaks inside quotes and line numbers; a trailing newline adds no record. Delimiter read from the header: `;` when it has more semicolons than commas, else `,` (a tie goes to `,`), quoted segments ignored, using the same start-of-field quote rule as the parser
+  - `loaded` also sets `fields`: `null` for the sample, otherwise the fields of all uploads so far, each listed once. The first upload replaces the sample, and later ones add their fields to the list. `asOf` is `null` before the first load, then a map of network → export date
+- ADR-025 — CSV parser: hand-written four-state machine (start of field, unquoted, quoted, after a closing quote) with BOM, CRLF, doubled quotes, line breaks inside quotes and line numbers; a trailing newline adds no record. Delimiter read from the header: `;` when it has more semicolons than commas, else `,` (a tie goes to `,`), quoted segments ignored, using the same start-of-field quote rule as the parser; A tab is also a delimiter, when the header has more tabs than commas or semicolons
   - Malformed-input rules: spaces before an opening quote are dropped and the quote opens; a character after a closing quote is kept as data and parsing continues unquoted; an unterminated quote takes the rest of the file as one field, and the import report names its opening line
   - Ragged rows: missing trailing cells become `""`, extra cells are dropped; duplicate header names stay in `headers`
 - ADR-026 — A bad row: `parseRow(record, lineNumber)` returns `{ ok: true, row }` or `{ ok: false, problems: [{ line, field, reason }] }` with every problem and no throwing
   - A missing optional field is `null`; a malformed optional field is a problem and rejects the row
   - A duplicate key is `importCsv`'s problem, not `parseRow`'s
   - `importCsv` uses the same problem shape for the whole file; there `line` and `field` can be `null`
-  - The report shows the first 100 rejected rows and the number not shown; the summary counts all of them
-  - Notes are not capped
+- `parseRow` turns `UK` into `GB` and `EL` into `GR`. `importCsv` also rejects rows marked with a currency other than `USD` and rows covering more than one day
+- The report shows the first 100 rejected rows and the number not shown; the summary counts all of them
+- Notes are not capped
 - ADR-027 — Large files: a CSV over 1,000,000 characters is split into parts at record boundaries and imported part by part on the main thread; there is no file size limit.
   - Splitting (`splitCsv`): each part repeats the header and is at most 1,000,000 characters including it, unless a single record is longer. A line break inside quotes does not end a record. Each part carries a line offset, so the report names lines of the original file
   - One result (`importCsvParts`): the parts are read in order and share the rows, rejected rows, duplicate keys, campaign names, notes and `asOf`. The result equals one `importCsv` call over the whole file, so a duplicate in part 5 of a row in part 1 is still rejected as `duplicate of line N`
@@ -96,9 +100,9 @@
   - Accepted costs: the whole file is held in memory; the quote rules are repeated in `recordSpans` and must change together with the parser (ADR-025); "Parsing…" shows no progress
   - Known limit: splitting covers parsing only. Building the table afterwards blocks the page for about 15 s with 264,000 rows. This is left for later performance work
 - ADR-028 — Exchange rates and the currency model: Frankfurter v2 (`api.frankfurter.dev`), base `USD`, quote `EUR`; money is shown in USD or EUR at one fixed rate, the rate of the latest export date in the loaded dataset
-  - Ad networks bill in USD and management often reads in EUR; the data stays USD
+  - Ad networks bill in USD and management often reads in EUR; the data stays USD; Rows marked with a currency other than USD are rejected on upload
   - The request date is the latest `asOf` across networks. Data dates and API dates are the same calendar day, with no time-zone conversion; the request is a single-date request with that date
-  - The rate note shows "EUR at <date> rate" using the rate's own date from the API, which on a weekend or holiday is the latest earlier business day, and "Exchange rates: Frankfurter (frankfurter.dev)"
+  - The rate note shows "EUR at <date> rate" using the rate's own date from the API, which on a weekend or holiday is the latest earlier business day, and "ER: Frankfurter (frankfurter.dev)"
   - Rates load after the main data. The selector is disabled while a rate request is running; while rates load, or after they fail, the table stays in USD, and on failure the selector returns to USD
   - Choosing EUR after a failure starts a new rates request
   - Accepted costs: numbers use the export day's rate, not each day's rate or the rate actually paid; they change only when the dataset or its export date changes; EUR is the only other currency, revisit if per-day accuracy or more currencies become necessary
@@ -146,3 +150,13 @@
   - All dates is the default
   - After an upload, all dates and the last N days follow the new data
   - Accepted costs: fixed dates outside a new upload's data show an empty table
+- ADR-037 — Net revenue: IAP is shown net of the store fee and VAT, with a label that says what revenue contains
+  - A row with no country, or a country without its own rates, uses the standard 30% fee and VAT 0
+  - The label is built from the shown rows and names the networks when they differ
+- ADR-038 — Source mappings: AppsFlyer, Adjust and nine networks, by the column names of their reporting APIs
+  - A mapping can also convert a value (dates, micros, country codes)
+  - In AppsFlyer and Adjust files the network comes from each row, through a list of aliases (googleadwords_int → google)
+  - When a file has several columns for one field, the first in the mapping is used and the report names the other
+  - Uploads merge by row key and column: a file updates only the columns it has, because some sources export each metric separately
+  - Organic rows are rejected; an Adjust file with a network column is refused, because it splits campaigns
+  - Accepted costs: the names are unchecked against real exports; one row can mix values from exports made on different days; only daily exports are supported
