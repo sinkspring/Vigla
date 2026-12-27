@@ -113,7 +113,7 @@ Revenue per row:
 - `iapDn` = net `iapRevDn × (1 − fee) ÷ (1 + vat)`. A row with no country, or with one that has no rate of its own, uses the standard 30% fee and VAT 0. A switch to gross `iapRevDn` is planned for the React version.
 - `revenueDn` = `iapDn + adRevDn` if the row has both, `iapDn` if it has only IAP, otherwise `revDn` as reported, otherwise `adRevDn`. A total has no IAP part to reduce, so it is not made net; it goes before ad revenue alone, which would leave out the rest of it.
 
-ROAS is total ROAS from `revenueDn`, so it works with whatever revenue a source has; IAP ROAS and Ad ROAS appear only where the split exists. A label above the table names what went in ("IAP net + ad", "IAP net only", "ad only", "total as reported"), per network when they differ.
+ROAS is total ROAS from `revenueDn`, so it works with whatever revenue a source has; IAP ROAS and Ad ROAS appear only where the split exists.
 
 | Metric                   | Formula from fields                 | Additive? | Over a group                     | Denominator 0        | Display format     |
 | ------------------------ | ----------------------------------- | --------- | -------------------------------- | -------------------- | ------------------ |
@@ -201,6 +201,7 @@ An annotation is a dated note on one campaign or on all of them; the campaign de
 
 ## 7. Planned
 
+- React version: a gross/net switch for IAP revenue, and a place on screen that says which one is shown
 - React version: tooltips that name what a cell is missing ("cohorts after Aug 3", "Meta: no revenue", "matures Aug 17"), as an optional field of a table cell
 - v2: merge uploads by date, campaign and `asOf`, keeping cohorts up to a maximum window such as D180; an MMP file covering several networks counts as one upload per network
 - v2: country tiers and saved country groups

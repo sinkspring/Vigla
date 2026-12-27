@@ -134,7 +134,7 @@ function renderEmptyRow(width, text) {
   return tr;
 }
 
-/** A `buildTable` result as a table element, with the revenue label as its caption; when no rows are left, one message row replaces the rows and the total.
+/** A `buildTable` result as a table element; when no rows are left, one message row replaces the rows and the total.
  *
  * @param {Object} table - `buildTable` result
  * @param {Object} options
@@ -155,9 +155,6 @@ function renderTable(
   const tbody = document.createElement("tbody");
   const element = document.createElement("table");
   element.append(thead, tbody);
-  if (table.revenueLabel) {
-    element.createCaption().textContent = table.revenueLabel;
-  }
 
   // An empty total adds nothing to the message, so there is no footer
   if (table.rows.length === 0) {

@@ -150,9 +150,9 @@
   - All dates is the default
   - After an upload, all dates and the last N days follow the new data
   - Accepted costs: fixed dates outside a new upload's data show an empty table
-- ADR-037 — Net revenue: IAP is shown net of the store fee and VAT, with a label that says what revenue contains
+- ADR-037 — Net revenue: IAP is shown net of the store fee and VAT
   - A row with no country, or a country without its own rates, uses the standard 30% fee and VAT 0
-  - The label is built from the shown rows and names the networks when they differ
+  - Accepted costs: the screen doesn't say that IAP is net, or which networks report only a total (plan to include in future update)
 - ADR-038 — Source mappings: AppsFlyer, Adjust and nine networks, by the column names of their reporting APIs
   - A mapping can also convert a value (dates, micros, country codes)
   - In AppsFlyer and Adjust files the network comes from each row, through a list of aliases (googleadwords_int → google)

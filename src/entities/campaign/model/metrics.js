@@ -228,18 +228,6 @@ function asOfForRow(row, asOf) {
   return asOf?.[networkOf(row.campaignId)] ?? null;
 }
 
-/** Whether a row is old enough for day-n metrics under its network's export date.
- *
- * @param {DailyRow} row
- * @param {number} n - Cohort window in days, e.g. 7 for D7
- * @param {string | Temporal.PlainDate | Object<string, string>} asOf - Export date per network, or one date for all rows
- * @returns {boolean} false when the row's network has no export date
- */
-function isMatureRow(row, n, asOf) {
-  const cutoff = asOfForRow(row, asOf);
-  return cutoff != null && isMature(row.date, n, cutoff);
-}
-
 /** Sums one group of rows into slices, one per kind of metric input,
  * each with its own coverage (ADR-012).
  *
@@ -250,7 +238,10 @@ function isMatureRow(row, n, asOf) {
  */
 function aggregate(rows, n, asOf) {
   const totalSpend = sumBy(rows, "spend");
-  const mature = rows.filter((row) => isMatureRow(row, n, asOf));
+  const mature = rows.filter((row) => {
+    const cutoff = asOfForRow(row, asOf);
+    return cutoff != null && isMature(row.date, n, cutoff);
+  });
 
   const totals = (passing) => {
     const spend = sumBy(passing, "spend");
@@ -382,8 +373,6 @@ export {
   safeDivide,
   groupBy,
   isMature,
-  isMatureRow,
-  revenueKind,
   revenueD,
   networkOf,
   filterRows,
