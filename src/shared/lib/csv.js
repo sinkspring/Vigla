@@ -1,55 +1,33 @@
 /**
- * Reads the delimiter from the header line: `;` when it has more semicolons
- * than commas, `,` otherwise. Delimiters inside quoted segments are ignored.
- * A quote opens a segment only at the start of a field, after any spaces, the
- * same rule parseCsv uses.
+ * Reads the delimiter from the header line: `;` or a tab when the header has
+ * more of them than commas, `,` otherwise. Delimiters inside quoted segments
+ * are ignored. A quote opens a segment only at the start of a field, after any
+ * spaces, the same rule parseCsv uses.
  *
  * @param {string} text
- * @returns {string} `,` or `;`
+ * @returns {string} `,`, `;` or a tab
  */
 function delimiterOf(text) {
-  let semicolons = 0;
-  let commas = 0;
+  const counts = { ",": 0, ";": 0, "\t": 0 };
   let state = "start";
 
   for (const char of text) {
     if (char === "\n" && state !== "quoted") break;
 
-    switch (state) {
-      case "start":
-        if (char === '"') state = "quoted";
-        else if (char === ";") semicolons++;
-        else if (char === ",") commas++;
-        else if (char !== " ") state = "unquoted";
-        break;
-      case "unquoted":
-        if (char === ";") {
-          semicolons++;
-          state = "start";
-        } else if (char === ",") {
-          commas++;
-          state = "start";
-        }
-        break;
-      case "quoted":
-        if (char === '"') state = "afterQuote";
-        break;
-      case "afterQuote":
-        if (char === '"') state = "quoted";
-        else if (char === ";") {
-          semicolons++;
-          state = "start";
-        } else if (char === ",") {
-          commas++;
-          state = "start";
-        } else {
-          state = "unquoted";
-        }
-        break;
+    if (state === "quoted") {
+      if (char === '"') state = "afterQuote";
+    } else if (Object.hasOwn(counts, char)) {
+      counts[char]++;
+      state = "start";
+    } else if (char === '"' && state !== "unquoted") {
+      state = "quoted";
+    } else if (char !== " " || state === "afterQuote") {
+      state = "unquoted";
     }
   }
 
-  return semicolons > commas ? ";" : ",";
+  const most = Math.max(...Object.values(counts));
+  return Object.keys(counts).find((delimiter) => counts[delimiter] === most);
 }
 
 /**
@@ -76,8 +54,8 @@ function fieldsOf(headers, cells) {
  * one line break, collapses `""` to one quote, keeps line breaks inside quotes
  * and reports the line each record starts on. Spaces before an opening quote
  * are dropped; a quote inside an unquoted field is text. An unterminated quote
- * takes the rest of the file. The delimiter is read from the header: `;` when
- * the header has more semicolons than commas, `,` otherwise.
+ * takes the rest of the file. The delimiter is read from the header, see
+ * delimiterOf.
  *
  * @param {string} text - the whole file
  * @returns {{ headers: string[], records: { line: number, fields: Object<string, string> }[], delimiter: string, quoteLine: number | null }}
@@ -199,7 +177,7 @@ function parseCsv(text) {
  * quote rules are those of parseCsvInfo.
  *
  * @param {string} source - CSV text with LF line endings and no BOM
- * @param {string} delimiter - `,` or `;`
+ * @param {string} delimiter - `,`, `;` or a tab
  * @returns {Generator<{ start: number, end: number, line: number }>}
  */
 function* recordSpans(source, delimiter) {

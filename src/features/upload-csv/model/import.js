@@ -1,5 +1,5 @@
 import { parseCsvInfo, splitCsv } from "../../../shared/lib/csv.js";
-import { HEADER_MAPPINGS } from "./mappings.js";
+import { HEADER_MAPPINGS, networkFromTracker } from "./mappings.js";
 import { networkOf, parseRow } from "../../../entities/campaign/index.js";
 
 /** Source value whose file uses Vigla's canonical headers with no prefixing. */
@@ -35,16 +35,41 @@ const DECIMAL_COMMA = /^-?\d+,\d{1,2}$/;
 const NUMERIC_FIELD =
   /^(?:spend|installs|impressions|clicks|(?:retainedD|payersD|iapRevD|adRevD|revD)\d+)$/;
 
-/** Whether a source is Vigla names or one of the mapped networks. */
+/** Columns the import uses itself; they are not DailyRow fields. */
+const IMPORT_ONLY = new Set(["campaignName", "network", "currency", "endDate"]);
+
+/** Whether a source is Vigla names or one of the mapped sources. */
 function isKnownSource(source) {
   return source === CANONICAL_SOURCE || Object.hasOwn(HEADER_MAPPINGS, source);
 }
 
+/** Whether a source's files cover several networks, named in each row. */
+function isTracker(source) {
+  return Object.values(HEADER_MAPPINGS[source] ?? {}).includes("network");
+}
+
+/** A header's entry in the source's mapping as `{ field, read, refuse, rank }`; `#` in a
+ * mapping stands for the cohort day, and `rank` is the entry's place in the mapping.
+ */
+function mappedColumn(key, source) {
+  const mapping = HEADER_MAPPINGS[source] ?? {};
+  const rankOf = (name) => Object.keys(mapping).indexOf(name);
+  if (Object.hasOwn(mapping, key)) {
+    const entry = mapping[key];
+    const column = typeof entry === "string" ? { field: entry } : entry;
+    return { ...column, rank: rankOf(key) };
+  }
+  const day = /\d+/.exec(key)?.[0];
+  const pattern = key.replace(day, "#");
+  if (day === undefined || !Object.hasOwn(mapping, pattern)) return null;
+  return {
+    field: mapping[pattern].replace("#", Number(day)),
+    rank: rankOf(pattern),
+  };
+}
+
 /** Maps a header cell to its canonical field name, or null when unknown. */
-function canonicalFieldOf(header, source) {
-  const key = header.trim().toLowerCase();
-  const mapped = HEADER_MAPPINGS[source]?.[key];
-  if (mapped) return mapped;
+function canonicalFieldOf(key) {
   if (FIXED_HEADERS.has(key)) return FIXED_HEADERS.get(key);
   const match = COHORT_HEADER.exec(key);
   if (match) {
@@ -54,27 +79,53 @@ function canonicalFieldOf(header, source) {
   return null;
 }
 
-/** Reads canonical columns, file-level header problems and notes for unknown columns. */
+/** Reads canonical columns, file-level header problems and notes for ignored columns.
+ * Of several mapped columns for one field, the first in the mapping is used; a
+ * Vigla name comes after them.
+ */
 function readHeader(headers, source) {
   const columns = new Map();
   const problems = [];
   const notes = [];
   for (const header of headers) {
-    const field = canonicalFieldOf(header, source);
+    const key = header.trim().toLowerCase();
+    const { field, read, refuse, rank } = mappedColumn(key, source) ?? {
+      field: canonicalFieldOf(key),
+      rank: Infinity,
+    };
+    if (refuse) {
+      problems.push({ line: 1, field: key, reason: refuse });
+      continue;
+    }
     if (!field) {
       if (header.trim() !== "") {
         notes.push(`Ignored unknown column "${header}"`);
       }
       continue;
     }
-    if (columns.has(field)) {
+    const column = { header, read, rank };
+    const other = columns.get(field);
+    if (other?.rank === rank) {
       problems.push({ line: 1, field, reason: "duplicate column" });
       continue;
     }
-    columns.set(field, header);
+    if (other) {
+      const [used, ignored] =
+        rank < other.rank ? [column, other] : [other, column];
+      columns.set(field, used);
+      notes.push(
+        `Ignored column "${ignored.header}": "${used.header}" is used instead`,
+      );
+      continue;
+    }
+    columns.set(field, column);
   }
-  for (const field of REQUIRED_FIELDS) {
-    if (!columns.has(field)) {
+  const required = isTracker(source)
+    ? [...REQUIRED_FIELDS, "network"]
+    : REQUIRED_FIELDS;
+  for (const field of required) {
+    const refused = problems.some((problem) => problem.field === field);
+    if (!columns.has(field) && !refused) {
       problems.push({ line: 1, field, reason: "missing required column" });
     }
   }
@@ -82,28 +133,52 @@ function readHeader(headers, source) {
 }
 
 /** Builds the canonical record for parseRow; converts decimal commas in `;` files
- * in numeric fields only and prefixes a bare campaign id with the selected network.
+ * in numeric fields only and prefixes a bare campaign id with the selected network,
+ * or with the row's own network in a tracker's file.
  */
 function canonicalRecord(record, columns, delimiter, network) {
   const result = {};
-  for (const [field, header] of columns) {
-    if (field === "campaignName") continue;
+  const rowNetwork = columns.has("network")
+    ? networkFromTracker(record.fields[columns.get("network").header])
+    : network;
+  for (const [field, { header, read }] of columns) {
+    if (IMPORT_ONLY.has(field)) continue;
     let value = record.fields[header];
     if (delimiter === ";" && NUMERIC_FIELD.test(field)) {
       const trimmed = value.trim();
       if (DECIMAL_COMMA.test(trimmed)) value = trimmed.replace(",", ".");
     }
+    if (read) value = read(value);
     if (
       field === "campaignId" &&
-      network !== null &&
+      rowNetwork !== null &&
       value.trim() !== "" &&
       !value.includes(":")
     ) {
-      value = `${network}:${value.trim()}`;
+      value = `${rowNetwork}:${value.trim()}`;
     }
     result[field] = value;
   }
   return result;
+}
+
+/** Why a row can't be imported whatever its values are, or null: it isn't in USD
+ * or it covers more than one day.
+ */
+function unsupportedRow(record, columns, line) {
+  const cell = (field) =>
+    record.fields[columns.get(field)?.header]?.trim() ?? "";
+
+  const currency = cell("currency").toUpperCase();
+  if (currency !== "" && currency !== "USD") {
+    const reason = "only USD amounts can be imported";
+    return { line, field: "currency", reason };
+  }
+  const endDate = cell("endDate");
+  if (endDate !== "" && endDate !== cell("date")) {
+    return { line, field: "date", reason: "the row covers more than one day" };
+  }
+  return null;
 }
 
 /** The key of DailyRow: date + campaignId + country (docs/domain.md). */
@@ -183,8 +258,8 @@ function* importCsvParts(
       }
       columns = header.columns;
       delimiter = parsed.delimiter;
-      nameHeader = columns.get("campaignName");
-      fields = [...columns.keys()].filter((field) => field !== "campaignName");
+      nameHeader = columns.get("campaignName")?.header;
+      fields = [...columns.keys()].filter((field) => !IMPORT_ONLY.has(field));
     }
 
     for (const record of parsed.records) {
@@ -194,6 +269,11 @@ function* importCsvParts(
         continue;
       }
       dataRecords++;
+      const unsupported = unsupportedRow(record, columns, line);
+      if (unsupported) {
+        rejected.push({ line, problems: [unsupported] });
+        continue;
+      }
       const parsedRow = parseRow(
         canonicalRecord(record, columns, delimiter, network),
         line,
@@ -274,20 +354,34 @@ function importCsv(text, options = {}) {
 
 /**
  * Merges incoming rows into the current rows by row key (`date + campaignId +
- * country`). An incoming row replaces the current row with the same key; a new
- * key is appended. The inputs are not changed.
+ * country`). An incoming row updates the current row with the same key, only in
+ * the columns its file has, so purchases and ad revenue can come in separate files;
+ * a new key is appended. The inputs are not changed.
  *
  * @param {Array<Object>} current - Rows already in the dataset
  * @param {Array<Object>} incoming - Rows of a new upload
+ * @param {Array<string>} fields - DailyRow fields the upload's file has
  * @returns {{ rows: Array<Object>, replaced: number }} Merged rows in order and count of replaced rows
  */
-function mergeRows(current, incoming) {
+function mergeRows(current, incoming, fields) {
   const byKey = new Map(current.map((row) => [rowKey(row), row]));
   let replaced = 0;
   for (const row of incoming) {
     const key = rowKey(row);
-    if (byKey.has(key)) replaced++;
-    byKey.set(key, row);
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, row);
+      continue;
+    }
+    replaced++;
+    const updated = { ...existing };
+    for (const field of fields) updated[field] = row[field];
+    const unfinished = [
+      ...(existing.unfinished ?? []).filter((field) => !fields.includes(field)),
+      ...(row.unfinished ?? []),
+    ];
+    updated.unfinished = unfinished.length > 0 ? unfinished : undefined;
+    byKey.set(key, updated);
   }
   return { rows: [...byKey.values()], replaced };
 }

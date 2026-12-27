@@ -426,6 +426,258 @@ describe("upload sources", () => {
   });
 });
 
+describe("API column names", () => {
+  test("AppLovin's names give the same dataset as Vigla names", () => {
+    const values = "2026-10-21,5f8a66qb,US_Puzzle,US,12.5,3,900,40,1,2.5,4,6.5";
+    const applovin = importCsv(
+      csv(
+        "day,campaign_id_external,campaign,country,cost,conversions,impressions,clicks,unique_purchasers_7d,iap_rev_7d,ad_rev_7d,total_rev_7d",
+        values,
+      ),
+      { source: "applovin" },
+    );
+    const vigla = importCsv(
+      csv(
+        "date,campaignId,campaignName,country,spend,installs,impressions,clicks,payersD7,iapRevD7,adRevD7,revD7",
+        values.replace("5f8a66qb", "applovin:5f8a66qb"),
+      ),
+    );
+
+    expect(applovin.report).toEqual({ accepted: 1, rejected: [], notes: [] });
+    expect(applovin.dataset).toEqual(vigla.dataset);
+  });
+
+  describe("proposed", () => {
+    test.each([
+      [
+        "google",
+        "segments.date,campaign.id,campaign.name,segments.geo_target_country,metrics.cost_micros,metrics.biddable_app_install_conversions",
+        "2026-10-21,7,A,geoTargetConstants/2840,12500000,3",
+        {},
+      ],
+      [
+        "unity",
+        "timestamp,campaign id,campaign name,country,spend,installs,starts,d7Retained,d7Payer,d7IapRevenue,d7AdRevenue",
+        "2026-10-21T00:00:00.000Z,7,A,US,12.5,3,900,2,1,4,5",
+        {
+          impressions: 900,
+          retainedD7: 2,
+          payersD7: 1,
+          iapRevD7: 4,
+          adRevD7: 5,
+        },
+      ],
+      [
+        "meta",
+        "date_start,campaign_id,campaign_name,country,spend,mobile_app_install",
+        "2026-10-21,7,A,US,12.5,3",
+        {},
+      ],
+      [
+        "mintegral",
+        "Date\tCampaign Id\tLocation\tCurrency\tSpend\tConversion\tImpression\tClick",
+        "20261021\t7\tUS\tUSD\t12.5\t3\t900\t40",
+        { impressions: 900, clicks: 40 },
+      ],
+      [
+        "ironsource",
+        "date,campaign_id,campaign_name,country,spend,installs",
+        "2026-10-21T00:00:00.000Z,7,A,US,12.5,3",
+        {},
+      ],
+      [
+        "tiktok",
+        "stat_time_day,campaign_id,campaign_name,country_code,spend,app_install,day7_retention",
+        "2026-10-21 00:00:00,7,A,US,12.5,3,2",
+        { retainedD7: 2 },
+      ],
+      [
+        "moloco",
+        "date,campaign.id,campaign.title,campaign.country,metric.spend,metric.installs,metric.cohort_purchaser.d7,metric.cohort_revenue.d7",
+        "2026-10-21,7,A,USA,12.5,3,1,9",
+        { payersD7: 1, revD7: 9 },
+      ],
+      [
+        "liftoff",
+        "date,campaign_id,country_code,spend,installs",
+        "2026-10-21,7,US,12.5,3",
+        {},
+      ],
+    ])("%s", (source, header, values, extra) => {
+      const { dataset, report } = importCsv(csv(header, values), { source });
+      expect(report).toEqual({ accepted: 1, rejected: [], notes: [] });
+      expect(dataset.rows[0]).toMatchObject({
+        date: "2026-10-21",
+        campaignId: `${source}:7`,
+        country: "US",
+        spend: 12.5,
+        installs: 3,
+        ...extra,
+      });
+    });
+
+    test.each([
+      [
+        "appsflyer",
+        "date,pid,af_c_id,c,geo,users,cost,af_purchase_unique_users_day_7,af_purchase_sum_day_7,af_ad_revenue_sum_day_7",
+        "2026-10-21,googleadwords_int,7,A,US,3,12.5,1,4,5",
+        "2026-10-21,Organic,None,None,US,3,0,1,4,5",
+        { payersD7: 1 },
+      ],
+      [
+        "adjust",
+        "day,partner,campaign_id_network,campaign_network,country_code,installs,network_cost,retained_users_d7,revenue_total_d7,ad_revenue_total_d7",
+        "2026-10-21,google_ads,7,A,US,3,12.5,2,4,5",
+        "2026-10-21,Organic,unknown,unknown,US,3,0,2,4,5",
+        { retainedD7: 2 },
+      ],
+    ])(
+      "%s: the network comes from the row, organic installs are rejected",
+      (source, header, paid, organic, extra) => {
+        const { dataset, report } = importCsv(csv(header, paid, organic), {
+          source,
+        });
+        expect(dataset.rows).toHaveLength(1);
+        expect(dataset.rows[0]).toMatchObject({
+          campaignId: "google:7",
+          country: "US",
+          iapRevD7: 4,
+          adRevD7: 5,
+          ...extra,
+        });
+        expect(dataset.fields).not.toContain("network");
+        expect(report.rejected[0].problems[0].field).toBe("campaignId");
+      },
+    );
+
+    test("a tracker's file without a network column is a file-level problem", () => {
+      const result = importCsv(
+        csv("day,campaign_id_network,installs,cost", "2026-10-21,7,3,12.5"),
+        { source: "adjust" },
+      );
+      expect(result.problems).toEqual([
+        { line: 1, field: "network", reason: "missing required column" },
+      ]);
+    });
+
+    const META_HEADER =
+      "Reporting starts,Reporting ends,Campaign ID,Campaign name,Country,Amount spent (USD),Mobile app installs,Clicks (all)";
+
+    test("Meta's Ads Manager names", () => {
+      const { dataset } = importCsv(
+        csv(META_HEADER, "2026-10-21,2026-10-21,7,A,US,12.5,3,40"),
+        { source: "meta" },
+      );
+      expect(dataset.rows[0]).toMatchObject({
+        date: "2026-10-21",
+        campaignId: "meta:7",
+        country: "US",
+        spend: 12.5,
+        installs: 3,
+        clicks: 40,
+      });
+    });
+
+    test("a row that covers more than one day is rejected", () => {
+      const { report } = importCsv(
+        csv(META_HEADER, "2026-10-01,2026-10-31,7,A,US,3000,3,40"),
+        { source: "meta" },
+      );
+      expect(report.accepted).toBe(0);
+      expect(report.rejected[0].problems[0].field).toBe("date");
+    });
+
+    test.each([
+      ["clicks,network_clicks", "1,2"],
+      ["network_clicks,clicks", "2,1"],
+    ])("of the columns %s, the network's is used", (columns, values) => {
+      const { dataset, report } = importCsv(
+        csv(
+          `day,partner,campaign_id_network,installs,cost,${columns}`,
+          `2026-10-21,facebook,7,3,12.5,${values}`,
+        ),
+        { source: "adjust" },
+      );
+      expect(dataset.rows[0]).toMatchObject({
+        campaignId: "meta:7",
+        clicks: 2,
+      });
+      expect(report.notes).toEqual([
+        'Ignored column "clicks": "network_clicks" is used instead',
+      ]);
+    });
+
+    test("Adjust's network_cost is used before cost", () => {
+      const { dataset } = importCsv(
+        csv(
+          "day,partner,campaign_id_network,installs,cost,network_cost",
+          "2026-10-21,facebook,7,3,1,12.5",
+        ),
+        { source: "adjust" },
+      );
+      expect(dataset.rows[0].spend).toBe(12.5);
+    });
+
+    test("an Adjust file split by network is a file-level problem", () => {
+      const result = importCsv(
+        csv(
+          "day,network,campaign_id_network,installs,network_cost",
+          "2026-10-21,Facebook Installs,7,3,12.5",
+        ),
+        { source: "adjust" },
+      );
+      expect(result.ok).toBe(false);
+      expect(result.problems).toHaveLength(1);
+      expect(result.problems[0].field).toBe("network");
+    });
+
+    test.each([
+      ["tiktok", "stat_time_day,campaign_id,spend,app_install,currency", "EUR"],
+      ["meta", "date_start,campaign_id,spend,installs,date_stop", "2026-10-31"],
+    ])("%s: a row with %s ending in %s is rejected", (source, header, last) => {
+      const { report } = importCsv(csv(header, `2026-10-21,7,12.5,3,${last}`), {
+        source,
+      });
+      expect(report.accepted).toBe(0);
+      expect(report.rejected).toHaveLength(1);
+    });
+
+    test("Google micros written as decimals are still divided", () => {
+      const { dataset } = importCsv(
+        csv(
+          "segments.date,campaign.id,metrics.cost_micros,installs",
+          "2026-10-21,7,12500000.0,3",
+        ),
+        { source: "google" },
+      );
+      expect(dataset.rows[0].spend).toBe(12.5);
+    });
+
+    test.each(["2026-10-01 - 2026-10-31", "2026-10-21T05:00:00.000Z"])(
+      "a date that isn't one whole day is rejected: %s",
+      (date) => {
+        const { report } = importCsv(
+          csv("timestamp,campaign id,spend,installs", `${date},7,12.5,3`),
+          { source: "unity" },
+        );
+        expect(report.rejected[0].problems[0].reason).toBe("not a valid date");
+      },
+    );
+
+    test("a row in another currency is rejected", () => {
+      const { report } = importCsv(
+        csv(
+          "Date,Campaign Id,Currency,Spend,Conversion",
+          "20261021,7,CNY,12.5,3",
+        ),
+        { source: "mintegral" },
+      );
+      expect(report.accepted).toBe(0);
+      expect(report.rejected[0].problems[0].field).toBe("currency");
+    });
+  });
+});
+
 describe("mergeRows", () => {
   test("replaces rows with the same key, appends new keys and counts replacements", () => {
     const first = {
@@ -437,9 +689,30 @@ describe("mergeRows", () => {
     const second = { ...first, date: "2026-10-22" };
     const replacement = { ...first, spend: 2 };
     const added = { ...first, country: null };
-    const result = mergeRows([first, second], [replacement, added]);
+    const result = mergeRows(
+      [first, second],
+      [replacement, added],
+      Object.keys(first),
+    );
     expect(result.replaced).toBe(1);
     expect(result.rows).toEqual([replacement, second, added]);
     expect(first.spend).toBe(1);
+  });
+
+  test("a second file for the same days fills in its own columns only", () => {
+    const upload = (column) =>
+      importCsv(
+        csv(
+          `date,pid,af_c_id,geo,users,cost,${column}`,
+          "2026-10-21,applovin_int,7,US,3,12.5,4",
+        ),
+        { source: "appsflyer" },
+      ).dataset;
+    const purchases = upload("af_purchase_sum_day_7");
+    const ads = upload("af_ad_revenue_sum_day_7");
+
+    const { rows } = mergeRows(purchases.rows, ads.rows, ads.fields);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ spend: 12.5, iapRevD7: 4, adRevD7: 4 });
   });
 });
