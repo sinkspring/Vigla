@@ -2,11 +2,12 @@ import { readdirSync } from "node:fs";
 import js from "@eslint/js";
 import globals from "globals";
 import { defineConfig } from "eslint/config";
+import tseslint from "typescript-eslint";
 
 /** Feature-Sliced Design layers, top to bottom (ADR-031). */
 const LAYERS = ["app", "pages", "features", "entities", "shared"];
 
-/** Every function of an `api` folder that a slice's index.js exports. Add new
+/** Every function of an `api` folder that a slice's index file exports. Add new
  * ones here: ui and pure code may not import them.
  */
 const API_FUNCTIONS = [
@@ -54,12 +55,12 @@ const IMPURE = Object.keys(globals.browser).filter(
 
 /** Import paths no layer may use. */
 const PUBLIC_API = {
-  regex: "(^|/)(pages|features|entities)/(?![^/]+/index\\.js$)",
-  message: "Import a slice only through its index.js (ADR-031).",
+  regex: "(^|/)(pages|features|entities)/(?![^/]+/index\\.[jt]s$)",
+  message: "Import a slice only through its index file (ADR-031).",
 };
 const OUTSIDE_SLICE = {
   regex: "^\\.\\./",
-  message: "An index.js exports only its own slice's files (ADR-031).",
+  message: "An index file exports only its own slice's files (ADR-031).",
 };
 const OUTSIDE_WORLD = {
   regex: "(^|/)(ui|api)/",
@@ -70,7 +71,7 @@ const API_FROM_UI = {
   message: "ui modules get their data as arguments, not from api (ADR-031).",
 };
 const API_CALLS = {
-  regex: "(^|/)index\\.js$",
+  regex: "(^|/)index\\.[jt]s$",
   importNames: API_FUNCTIONS,
   message: "ui and pure code don't call api functions (ADR-031).",
 };
@@ -95,7 +96,7 @@ function importRules(layer, files, patterns = []) {
   };
   return {
     files: files.map((path) => `src/${layer}/${path}`),
-    ignores: ["**/*.test.js"],
+    ignores: ["**/*.test.{js,ts}"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -113,16 +114,16 @@ function sliceRules(layer, slice) {
     message: "A slice can't import another slice of its own layer (ADR-031).",
   };
   return [
-    importRules(layer, [`${slice}/**/*.js`], [otherSlice]),
-    importRules(layer, [`${slice}/index.js`], [OUTSIDE_SLICE]),
+    importRules(layer, [`${slice}/**/*.{js,ts}`], [otherSlice]),
+    importRules(layer, [`${slice}/index.{js,ts}`], [OUTSIDE_SLICE]),
     importRules(
       layer,
-      [`${slice}/model/**/*.js`],
+      [`${slice}/model/**/*.{js,ts}`],
       [otherSlice, OUTSIDE_WORLD, API_CALLS],
     ),
     importRules(
       layer,
-      [`${slice}/ui/**/*.js`],
+      [`${slice}/ui/**/*.{js,ts}`],
       [otherSlice, API_FROM_UI, API_CALLS],
     ),
   ];
@@ -132,7 +133,7 @@ function sliceRules(layer, slice) {
 function globalRules(files, names, message) {
   return {
     files,
-    ignores: ["**/*.test.js"],
+    ignores: ["**/*.test.{js,ts}"],
     rules: {
       "no-restricted-globals": [
         "error",
@@ -147,18 +148,19 @@ function globalRules(files, names, message) {
 
 export default defineConfig([
   {
-    files: ["**/*.js"],
+    files: ["**/*.{js,ts}"],
     plugins: { js },
     extends: ["js/recommended"],
     languageOptions: { globals: globals.browser },
   },
-  importRules("app", ["**/*.js"]),
-  importRules("app", ["store/**/*.js"], [OUTSIDE_WORLD, API_CALLS]),
+  { files: ["**/*.ts"], extends: [tseslint.configs.recommended] },
+  importRules("app", ["**/*.{js,ts}"]),
+  importRules("app", ["store/**/*.{js,ts}"], [OUTSIDE_WORLD, API_CALLS]),
   ...["pages", "features", "entities"].flatMap((layer) =>
     slicesOf(layer).flatMap((slice) => sliceRules(layer, slice)),
   ),
   {
-    files: ["src/{pages,features,entities}/*.js"],
+    files: ["src/{pages,features,entities}/*.{js,ts}"],
     rules: {
       "no-restricted-syntax": [
         "error",
@@ -170,19 +172,19 @@ export default defineConfig([
       ],
     },
   },
-  importRules("shared", ["**/*.js"]),
-  importRules("shared", ["ui/**/*.js"], [API_FROM_UI]),
-  importRules("shared", ["{lib,routes}/**/*.js"], [OUTSIDE_WORLD]),
+  importRules("shared", ["**/*.{js,ts}"]),
+  importRules("shared", ["ui/**/*.{js,ts}"], [API_FROM_UI]),
+  importRules("shared", ["{lib,routes}/**/*.{js,ts}"], [OUTSIDE_WORLD]),
   globalRules(
-    ["src/*/*/ui/**/*.js", "src/shared/ui/**/*.js"],
+    ["src/*/*/ui/**/*.{js,ts}", "src/shared/ui/**/*.{js,ts}"],
     STORAGE_AND_NETWORK,
     "ui code doesn't use storage or the network (ADR-031).",
   ),
   globalRules(
     [
-      "src/*/*/model/**/*.js",
-      "src/app/store/**/*.js",
-      "src/shared/{lib,routes}/**/*.js",
+      "src/*/*/model/**/*.{js,ts}",
+      "src/app/store/**/*.{js,ts}",
+      "src/shared/{lib,routes}/**/*.{js,ts}",
     ],
     IMPURE,
     "model, store, lib and routes code is pure: no DOM, address, storage or network (ADR-031).",
