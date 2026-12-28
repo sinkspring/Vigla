@@ -160,3 +160,9 @@
   - Uploads merge by row key and column: a file updates only the columns it has, because some sources export each metric separately
   - Organic rows are rejected; an Adjust file with a network column is refused, because it splits campaigns
   - Accepted costs: the names are unchecked against real exports; one row can mix values from exports made on different days; only daily exports are supported
+- ADR-039 — TypeScript version: 7.1.2 for `tsc`, and 6.0 installed under the name `typescript` for ESLint
+  - `typescript-eslint` doesn't support TypeScript 7 yet; `tsc` decides whether the types are right; 6.0 is there only so that ESLint can read `.ts` files
+  - Revisit when `typescript-eslint` supports TypeScript 7
+- ADR-040 — File extension in imports: the real one, `.ts` for TypeScript files and `.js` for files not converted yet
+  - Vite's TypeScript template
+  - Accepted costs: converting a file also changes every file that imports it
