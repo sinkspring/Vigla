@@ -46,7 +46,7 @@ describe("debounce", () => {
     debounced("qw");
     vi.advanceTimersByTime(300);
     expect(fn).toHaveBeenCalledTimes(2);
-    expect(fn).toHaveBeenNthCalledWith(1, "q");
+    expect(fn).toHaveBeenNthCalledWith(4, "q");
     expect(fn).toHaveBeenNthCalledWith(2, "qw");
   });
 });
