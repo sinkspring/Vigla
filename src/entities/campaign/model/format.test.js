@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { formatMetric } from "./format.js";
+import { formatMetric } from "./format.ts";
 
 describe("formatMetric", () => {
   test("formats money with 0 and 2 decimals", () => {
