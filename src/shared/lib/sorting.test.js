@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { compareBy, sortRows } from "./sorting.js";
+import { compareBy, sortRows } from "./sorting.ts";
 
 describe("compareBy", () => {
   const items = [{ v: 3 }, { v: 1 }, { v: 2 }];
