@@ -1,6 +1,6 @@
 import * as metrics from "./metrics.js";
 import * as sorting from "../../../shared/lib/sorting.ts";
-import * as format from "./format.js";
+import * as format from "./format.ts";
 
 /** Cells with less coverage than this are blank (ADR-012). */
 const MIN_COVERAGE = 0.5;

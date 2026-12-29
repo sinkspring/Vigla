@@ -1,5 +1,5 @@
 import { routeHref } from "../../../shared/routes/route.js";
-import { formatMetric } from "../model/format.js";
+import { formatMetric } from "../model/format.ts";
 
 /** Header row: the text columns, then the metric columns, in order.
  * With `sort`, every header is a sort button; without it, headers are plain text.

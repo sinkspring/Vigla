@@ -1,3 +1,7 @@
+type Currency = "USD" | "EUR";
+type MoneyFormat = "money0" | "money2";
+type Format = MoneyFormat | "int" | "dec1" | "pct1" | "pct2";
+
 /** Currencies the dashboard can display (ADR-028). */
 const SUPPORTED_CURRENCIES = new Set(["USD", "EUR"]);
 
@@ -23,15 +27,17 @@ const FORMATTERS = {
   }),
 };
 
-const MONEY_FORMATTERS = new Map();
+const MONEY_FORMATTERS = new Map<
+  Currency,
+  { money0: Intl.NumberFormat; money2: Intl.NumberFormat }
+>();
 
 /** Returns the formatter for a money format in a supported currency (ADR-028).
- *
- * @param {"money0" | "money2"} format
- * @param {"USD" | "EUR"} currency
- * @returns {Intl.NumberFormat}
  */
-function moneyFormatter(format, currency) {
+function moneyFormatter(
+  format: MoneyFormat,
+  currency: Currency,
+): Intl.NumberFormat {
   let formatters = MONEY_FORMATTERS.get(currency);
   if (!formatters) {
     formatters = {
@@ -57,12 +63,16 @@ function moneyFormatter(format, currency) {
  * Throws on an unknown format name or a currency outside USD and EUR, so a typo
  * fails loudly instead of showing raw numbers.
  *
- * @param {number | null | undefined} value - Unrounded value
- * @param {"money0" | "money2" | "int" | "dec1" | "pct1" | "pct2"} format - Display format from domain.md
- * @param {"USD" | "EUR"} [currency="USD"] - Display currency; non-money formats are not converted
- * @returns {string} e.g. "$4.02", "€1,235", "21.3%", "—"
+ * @param value - Unrounded value
+ * @param format - Display format from domain.md
+ * @param currency - Display currency (USD is default)
+ * @returns A formatted number e.g. "$4.02", "€1,235", "21.3%", "—"
  */
-function formatMetric(value, format, currency = "USD") {
+function formatMetric(
+  value: number | null | undefined,
+  format: Format,
+  currency: Currency = "USD",
+): string {
   if (!SUPPORTED_CURRENCIES.has(currency)) {
     throw new Error(`Unknown currency: ${currency}`);
   }
