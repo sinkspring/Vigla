@@ -1,7 +1,7 @@
 /** Standard VAT included in store prices, by country (docs/domain.md, `Country`).
  * EU rates: europa.eu "VAT rules and rates", read on 2026-12-27. A country not listed has 0.
  */
-const VAT_BY_COUNTRY = new Map([
+const VAT_BY_COUNTRY: ReadonlyMap<string, number> = new Map([
   ["AT", 0.2],
   ["BE", 0.21],
   ["BG", 0.2],
@@ -88,20 +88,22 @@ const FEE_RULES = [
 
 /** VAT rate included in a country's store prices.
  *
- * @param {string | null} country - ISO alpha-2, or null when the source has no country split
- * @returns {number} From 0 to 1; 0 for a missing or unlisted country
+ * @param country - ISO alpha-2, or null when the source has no country split
+ * @returns From 0 to 1; 0 for a missing or unlisted country
  */
-function vatOf(country) {
+function vatOf(country: string | null): number {
+  if (country === null) return 0;
   return VAT_BY_COUNTRY.get(country) ?? 0;
 }
 
 /** Google Play's fee on in-app purchases of users installed on a day (Android only, ADR-010).
  *
- * @param {string | null} country - ISO alpha-2, or null when the source has no country split
- * @param {string} date - Install day, `"YYYY-MM-DD"`
- * @returns {number} From 0 to 1; the standard fee for a missing or unlisted country
+ * @param country - ISO alpha-2, or null when the source has no country split
+ * @param date - Install day, `"YYYY-MM-DD"`
+ * @returns From 0 to 1; the standard fee for a missing or unlisted country
  */
-function storeFee(country, date) {
+function storeFee(country: string | null, date: string): number {
+  if (country === null) return STANDARD_FEE;
   const rule = FEE_RULES.find(({ countries }) => countries.has(country));
   if (!rule) return STANDARD_FEE;
   return Temporal.PlainDate.compare(date, rule.installedFrom) >= 0

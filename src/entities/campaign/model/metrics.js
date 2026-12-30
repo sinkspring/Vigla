@@ -1,4 +1,4 @@
-import { storeFee, vatOf } from "./net-rates.js";
+import { storeFee, vatOf } from "./net-rates.ts";
 
 /**
  * One daily row: date × campaign × country (ADR-001). See docs/domain.md, "Data dictionary".
