@@ -166,3 +166,7 @@
 - ADR-040 — File extension in imports: the real one, `.ts` for TypeScript files and `.js` for files not converted yet
   - Vite's TypeScript template
   - Accepted costs: converting a file also changes every file that imports it
+- ADR-041 — Cohort fields in `DailyRow`: a key pattern, `iapRevD${number}`, with the value `number | null`
+  - Products measure different windows, so a fixed list would need a type change for each new one
+  - `noUncheckedIndexedAccess` is on
+  - Accepted costs: the pattern also allows `iapRevD1.5`, which only `parseRow` rejects; every read by index needs a check for `undefined`
