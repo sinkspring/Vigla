@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { storeFee, vatOf } from "./net-rates.js";
+import { storeFee, vatOf } from "./net-rates.ts";
 
 describe("proposed", () => {
   test.each([
