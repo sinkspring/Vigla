@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { fixture } from "./fixture.js";
-import { parseRow } from "./row.js";
+import { parseRow } from "./row.ts";
 
 /** Turns a typed row into a record of CSV strings, null becoming "". */
 function asRecord(row) {
