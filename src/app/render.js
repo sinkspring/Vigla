@@ -1,4 +1,4 @@
-import { replaceTable } from "../entities/campaign/index.js";
+import { replaceTable } from "../entities/campaign/index.ts";
 import { renderUploadReport } from "../features/upload-csv/index.js";
 import { listTable, renderList } from "../pages/campaign-list/index.js";
 import { campaignTable, renderCampaign } from "../pages/campaign/index.js";

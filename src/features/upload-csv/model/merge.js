@@ -1,4 +1,4 @@
-import { asOfForRows, isMature } from "../../../entities/campaign/index.js";
+import { asOfForRows, isMature } from "../../../entities/campaign/index.ts";
 import { mergeRows } from "./import.js";
 
 /** The upload's rows with cohort values that aren't final on its export date

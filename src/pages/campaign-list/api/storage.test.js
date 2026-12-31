@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { defaultView } from "../../../entities/campaign/index.js";
+import { defaultView } from "../../../entities/campaign/index.ts";
 import { isEqual } from "../model/equal.js";
 import {
   deleteView,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { buildTable } from "../../../entities/campaign/index.js";
+import { buildTable } from "../../../entities/campaign/index.ts";
 import { mergeUpload } from "./merge.js";
 
 const row = (campaignId, spend) => ({

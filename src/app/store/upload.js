@@ -1,4 +1,4 @@
-import { campaignLabel, loaded } from "../../entities/campaign/index.js";
+import { campaignLabel, loaded } from "../../entities/campaign/index.ts";
 import { openScreen } from "./screen.js";
 
 /** Puts the data and status from before an upload back, with the upload's

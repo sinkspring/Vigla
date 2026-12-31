@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { rangeDates } from "../../entities/campaign/index.js";
+import { rangeDates } from "../../entities/campaign/index.ts";
 import { initialState } from "./state.js";
 import { applyUpload, restoreData } from "./upload.js";
 

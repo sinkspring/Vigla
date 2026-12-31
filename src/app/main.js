@@ -22,7 +22,7 @@ import {
   rangeDates,
   rangeForChoice,
   startLoading,
-} from "../entities/campaign/index.js";
+} from "../entities/campaign/index.ts";
 import {
   currencyControls,
   fetchRates,
