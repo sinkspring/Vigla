@@ -1,3 +1,28 @@
+/** Name of a cohort field, for any window in days, e.g. `iapRevD7` (ADR-041). */
+type CohortField =
+  `${"retainedD" | "payersD" | "iapRevD" | "adRevD" | "revD"}${number}`;
+
+/**
+ * One daily row: date × campaign × country (ADR-001). See docs/domain.md, "Data dictionary".
+ * Missing data is null (ADR-006).
+ */
+type DailyRow = {
+  /** Install day, `"YYYY-MM-DD"` (ADR-014) */
+  date: string;
+  /** `network:networkCampaignId` (ADR-004) */
+  campaignId: string;
+  /** ISO alpha-2, or null when the source has no country split */
+  country: string | null;
+  /** USD */
+  spend: number;
+  installs: number;
+  impressions: number | null;
+  clicks: number | null;
+  [field: CohortField]: number | null;
+  /** Cohort fields that weren't final when their file was exported, e.g. `["iapRevD7"]` */
+  unfinished?: CohortField[];
+};
+
 /** Canonical date strings only; other Temporal input forms are rejected (ADR-014). */
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -7,7 +32,7 @@ const NUMBER_PATTERN = /^-?\d+(?:\.\d+)?$/;
 const COUNTRY_PATTERN = /^[A-Za-z]{2}$/;
 
 /** Common codes that differ from ISO 3166-1; VAT and store fees are looked up by the ISO code. */
-const COUNTRY_ALIASES = new Map([
+const COUNTRY_ALIASES: ReadonlyMap<string, string> = new Map([
   ["UK", "GB"],
   ["EL", "GR"],
 ]);
@@ -15,7 +40,7 @@ const COUNTRY_ALIASES = new Map([
 const COHORT_FIELD = /^(retainedD|payersD|iapRevD|adRevD|revD)\d+$/;
 
 /** The fixed fields of DailyRow, in output order (docs/domain.md, section 2). */
-const FIXED_FIELDS = [
+const FIXED_FIELDS: { field: string; kind: Kind; required: boolean }[] = [
   { field: "date", kind: "date", required: true },
   { field: "campaignId", kind: "campaignId", required: true },
   { field: "country", kind: "country", required: false },
@@ -54,7 +79,7 @@ const COHORT_FIELDS = [
 ];
 
 /** Whether `text` is a canonical `"YYYY-MM-DD"` string naming a real date. */
-function isValidDate(text) {
+function isValidDate(text: string) {
   if (!DATE_PATTERN.test(text)) return false;
   try {
     Temporal.PlainDate.from(text);
@@ -65,7 +90,7 @@ function isValidDate(text) {
 }
 
 /** Reads one trimmed non-empty number cell, returning a value or a rejection reason. */
-function parseNumber(text, whole) {
+function parseNumber(text: string, whole: boolean): Parsed {
   if (!NUMBER_PATTERN.test(text)) return { reason: "not a number" };
   let value = Number(text);
   if (!Number.isFinite(value)) return { reason: "not a number" };
@@ -77,8 +102,18 @@ function parseNumber(text, whole) {
   return { value };
 }
 
+/** How a cell is read and checked. */
+type Kind = "date" | "campaignId" | "country" | "integer" | "number";
+/** The value of one cell, or the reason it was rejected. */
+type Parsed = { value: string | number | null } | { reason: string };
+
 /** Reads one trimmed cell according to its field kind (docs/domain.md, section 2). */
-function parseField(field, text, kind, required) {
+function parseField(
+  field: string,
+  text: string,
+  kind: Kind,
+  required: boolean,
+): Parsed {
   if (text === "") {
     if (required) return { reason: `${field} is required` };
     return { value: null };
@@ -107,6 +142,12 @@ function parseField(field, text, kind, required) {
   }
 }
 
+/** One rejected cell: the line of the file, the field and the reason. */
+type Problem = { line: number; field: string; reason: string };
+/** Result of {@link parseRow}: a complete row, or every problem found in it. */
+type RowResult =
+  { ok: true; row: DailyRow } | { ok: false; problems: Problem[] };
+
 /**
  * Turns one record of strings into a typed DailyRow, or into a list of every
  * problem found. Cells are trimmed; an empty or absent optional field
@@ -114,22 +155,30 @@ function parseField(field, text, kind, required) {
  * by their `retainedD{n}`, `payersD{n}`, `iapRevD{n}`, `adRevD{n}` and `revD{n}`
  * names (docs/domain.md, section 2).
  *
- * @param {Object<string, string>} record - One CSV record keyed by field name
- * @param {number} lineNumber - Line the record starts on
- * @returns {{ ok: true, row: Object } | { ok: false, problems: { line: number, field: string, reason: string }[] }}
+ * @param record - One CSV record keyed by field name
+ * @param lineNumber - Line the record starts on
+ * @returns The row if `ok` is true, otherwise the problems
  */
-function parseRow(record, lineNumber) {
-  const problems = [];
-  const row = {};
+function parseRow(
+  record: Record<string, string>,
+  lineNumber: number,
+): RowResult {
+  const problems: Problem[] = [];
+  const row: Record<string, unknown> = {};
 
-  const read = (field, value, kind, required) => {
+  const read = (
+    field: string,
+    value: string | undefined,
+    kind: Kind,
+    required: boolean,
+  ) => {
     const parsed = parseField(
       field,
       String(value ?? "").trim(),
       kind,
       required,
     );
-    if (parsed.reason) {
+    if ("reason" in parsed) {
       problems.push({ line: lineNumber, field, reason: parsed.reason });
     } else {
       row[field] = parsed.value;
@@ -150,7 +199,7 @@ function parseRow(record, lineNumber) {
   }
 
   if (problems.length > 0) return { ok: false, problems };
-  return { ok: true, row };
+  return { ok: true, row: row as DailyRow };
 }
 
-export { parseRow };
+export { type DailyRow, parseRow };
