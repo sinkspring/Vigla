@@ -1,4 +1,4 @@
-import { LAST_DAYS } from "../../../entities/campaign/index.js";
+import { LAST_DAYS } from "../../../entities/campaign/index.ts";
 
 /** Writes the filters into the list's controls: the network and date range
  * options, the date inputs' limits and the selected values.

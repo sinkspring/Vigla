@@ -202,4 +202,4 @@ function parseRow(
   return { ok: true, row: row as DailyRow };
 }
 
-export { type DailyRow, parseRow };
+export { type DailyRow, type RowResult, parseRow };

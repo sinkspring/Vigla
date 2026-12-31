@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { defaultView } from "../../../entities/campaign/index.js";
+import { defaultView } from "../../../entities/campaign/index.ts";
 import { isEqual } from "./equal.js";
 
 /** A fresh copy of the default view, the shape of a saved view's `view`. */

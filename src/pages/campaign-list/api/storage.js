@@ -2,7 +2,7 @@ import {
   defaultView,
   isMetric,
   LAST_DAYS,
-} from "../../../entities/campaign/index.js";
+} from "../../../entities/campaign/index.ts";
 import {
   deleteItem,
   isValidId,

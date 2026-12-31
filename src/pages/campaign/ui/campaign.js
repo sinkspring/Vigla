@@ -8,7 +8,7 @@ import {
   campaignTableOptions,
   networkOf,
   renderTable,
-} from "../../../entities/campaign/index.js";
+} from "../../../entities/campaign/index.ts";
 import { currencyOptions } from "../../../features/currency/index.js";
 import { renderUploadReport } from "../../../features/upload-csv/index.js";
 import { backLink, screenHeading } from "../../../shared/ui/navigation.js";

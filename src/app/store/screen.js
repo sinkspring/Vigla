@@ -1,4 +1,4 @@
-import { campaignLabel } from "../../entities/campaign/index.js";
+import { campaignLabel } from "../../entities/campaign/index.ts";
 
 /** Opens a screen with the note form closed.
  *

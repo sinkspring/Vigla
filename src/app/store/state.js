@@ -1,4 +1,4 @@
-import { defaultView, initialLoad } from "../../entities/campaign/index.js";
+import { defaultView, initialLoad } from "../../entities/campaign/index.ts";
 import { initialRates } from "../../features/currency/index.js";
 
 /** Nothing saved yet; see listViews. */
