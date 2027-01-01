@@ -40,19 +40,19 @@ const row = {
 
 ### `DailyRow` — fact, key `date + campaignId + country`
 
-| Field                   | Type                | Dimension or measure        | Unit                             | Can be missing?                                    | Example               |
-| ----------------------- | ------------------- | --------------------------- | -------------------------------- | -------------------------------------------------- | --------------------- |
-| `date`                  | `'YYYY-MM-DD'`      | dimension, key              | UTC day; install day = spend day | no                                                 | `'2026-10-10'`        |
-| `campaignId`            | string              | dimension, key → Campaign   | —                                | no                                                 | `'applovin:5f8a66qb'` |
-| `country`               | ISO alpha-2 \| null | dimension, key → Country    | —                                | yes: `null` if the source has no country split     | `'US'`                |
-| `spend`                 | number ≥ 0          | measure                     | USD                              | no                                                 | `2998.40`             |
-| `installs`              | integer ≥ 0         | measure                     | installs                         | no                                                 | `632`                 |
-| `impressions`, `clicks` | integer ≥ 0 \| null | measure                     | count                            | yes                                                | `49679`, `17980`      |
-| `retainedD{n}`          | integer \| null     | measure, cohort             | users active on day n            | yes: immature or not provided                      | `197` (n = 1)         |
-| `payersD{n}`            | integer \| null     | measure, cohort, cumulative | distinct payers in days 0…n      | as above                                           | `17` (n = 7)          |
-| `iapRevD{n}`            | number \| null      | measure, cohort, cumulative | USD, gross                       | as above                                           | `239.10` (n = 7)      |
-| `adRevD{n}`             | number \| null      | measure, cohort, cumulative | USD                              | as above                                           | `410.30` (n = 7)      |
-| `revD{n}`               | number \| null      | measure, cohort, cumulative | USD, total as reported           | as above; only when the source has no IAP/ad split | `649.40` (n = 7)      |
+| Field                   | Type                | Dimension or measure        | Unit                             | Can be missing?                                           | Example               |
+| ----------------------- | ------------------- | --------------------------- | -------------------------------- | --------------------------------------------------------- | --------------------- |
+| `date`                  | `'YYYY-MM-DD'`      | dimension, key              | UTC day; install day = spend day | no                                                        | `'2026-10-10'`        |
+| `campaignId`            | string              | dimension, key → Campaign   | —                                | no                                                        | `'applovin:5f8a66qb'` |
+| `country`               | ISO alpha-2 \| null | dimension, key → Country    | —                                | yes: `null` if the source has no country split            | `'US'`                |
+| `spend`                 | number ≥ 0          | measure                     | USD                              | no                                                        | `2998.40`             |
+| `installs`              | integer ≥ 0         | measure                     | installs                         | no                                                        | `632`                 |
+| `impressions`, `clicks` | integer ≥ 0 \| null | measure                     | count                            | yes                                                       | `49679`, `17980`      |
+| `retainedD{n}`          | integer \| null     | measure, cohort             | users active on day n            | yes: immature or not provided                             | `197` (n = 1)         |
+| `payersD{n}`            | integer \| null     | measure, cohort, cumulative | distinct payers in days 0…n      | as above                                                  | `17` (n = 7)          |
+| `iapRevD{n}`            | number \| null      | measure, cohort, cumulative | USD, gross                       | as above                                                  | `239.10` (n = 7)      |
+| `adRevD{n}`             | number \| null      | measure, cohort, cumulative | USD                              | as above                                                  | `410.30` (n = 7)      |
+| `revD{n}`               | number \| null      | measure, cohort, cumulative | USD, total as reported           | as above; some sources report it next to the IAP/ad split | `649.40` (n = 7)      |
 
 A row from an upload can also have `unfinished`: the cohort fields that weren't final on their file's export date, e.g. `['iapRevD7']`. Their values are `null`. While the IAP or ad part of a window is unfinished, revenue for it is unknown, unless the row has a final `revD{n}`. Ad revenue next to an unfinished `revD{n}` is unknown too.
 
@@ -89,7 +89,7 @@ Attributes come from upload columns or a campaign file. Names are display text a
 | `asOf`    | `'YYYY-MM-DD'` | metadata             | last UTC day the export's revenue covers | no              | `'2026-11-04'`                              |
 | `fields`  | string[]       | metadata             | optional fields and windows the file has | no              | `['country', 'impressions', 'iapRevD7', …]` |
 
-Each source has a column mapping to these fields (AppLovin: `D1Open` → `retainedD1`, `D7UniqueP` → `payersD7`, `IAPRev7` → `iapRevD7`). A new upload replaces the previous one for its network. `asOf` defaults to the file's latest `date`: that can blank complete cells but never shows an incomplete one as complete.
+Each source has a column mapping to these fields (AppLovin: `unique_purchasers_7d` → `payersD7`, `iap_rev_7d` → `iapRevD7`). The first upload replaces the sample data; later ones are merged by date, campaign and country, and only the columns in the new file change. `asOf` defaults to the file's latest `date`: that can blank complete cells but never shows an incomplete one as complete.
 
 ### `StoreFee` — rates for net IAP
 
@@ -193,7 +193,7 @@ An annotation is a dated note on one campaign or on all of them; the campaign de
 - iOS campaigns (in v1 - see ADR-010)
 - Predicted LTV and profitability curves → varies by product
 - Actual store proceeds (refunds, chargebacks, payouts) → usually take around 6 months to close the period
-- Other currencies and time zones → no practical need
+- Currencies other than USD and EUR, and time zones other than UTC → no practical need
 - Live API connectors and scheduled refresh → needs a backend
 - Organic installs and incrementality → a different domain from paid UA
 - Budgets, bids, alerts, automated rules, write-back to networks → different tool
