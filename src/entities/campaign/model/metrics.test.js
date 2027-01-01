@@ -20,7 +20,7 @@ import {
   revenue,
   roas,
   arpu,
-} from "./metrics.js";
+} from "./metrics.ts";
 
 const rowsOf = (campaignId) =>
   fixture.filter((r) => r.campaignId === campaignId);

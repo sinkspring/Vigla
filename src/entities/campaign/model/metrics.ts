@@ -1,20 +1,7 @@
 import { storeFee, vatOf } from "./net-rates.ts";
+import type { DailyRow } from "./row.ts";
 
-/**
- * One daily row: date × campaign × country (ADR-001). See docs/domain.md, "Data dictionary".
- * Cohort fields (`retainedD{n}`, `payersD{n}`, `iapRevD{n}`, `adRevD{n}`, `revD{n}`)
- * are read by computed keys, so they are not listed here.
- *
- * @typedef {Object} DailyRow
- * @property {string} date - Install day, `"YYYY-MM-DD"` (ADR-014)
- * @property {string} campaignId - `network:networkCampaignId` (ADR-004)
- * @property {string | null} country - ISO alpha-2, or null when the source has no country split
- * @property {number} spend - USD
- * @property {number} installs
- * @property {number | null} [impressions]
- * @property {number | null} [clicks]
- * @property {Array<string>} [unfinished] - Cohort fields that weren't final when their file was exported, e.g. `["iapRevD7"]`
- */
+type NumberNull = number | null;
 
 /**
  * Sums over the rows that pass one slice's filters (ADR-012).
@@ -69,17 +56,15 @@ function sumByFunc(rows, valueOf) {
  * @param {string} field - Name of the field to sum, e.g. `spend`
  * @returns {number | null} Sum of all non-null values, or null if there are none
  */
-function sumBy(rows, field) {
+function sumBy(rows: DailyRow[], field: string): NumberNull {
   return sumByFunc(rows, (row) => row[field]);
 }
 
-/** Divides numerator by denominator. Returns null when the denominator is 0, or when either value is null or undefined (ADR-011).
- *
- * @param {number | null} numerator
- * @param {number | null} denominator
- * @returns {number | null}
- */
-function safeDivide(numerator, denominator) {
+/** Divides numerator by denominator. Returns null when the denominator is 0, or when either value is null or undefined (ADR-011). */
+function safeDivide(
+  numerator: NumberNull,
+  denominator: NumberNull,
+): NumberNull {
   if (denominator === 0 || denominator == null || numerator == null)
     return null;
   return numerator / denominator;
@@ -154,7 +139,7 @@ function revenueKind(row, n) {
  * @param {number} n - Cohort window in days, e.g. 7 for D7
  * @returns {number | null}
  */
-function revenueD(row, n) {
+function revenueD(row: DailyRow, n: number): NumberNull | undefined {
   const kind = revenueKind(row, n);
   if (kind === null) return null;
   if (kind === "total") return row[`revD${n}`];
@@ -167,11 +152,11 @@ function revenueD(row, n) {
 
 /** Network of a campaign: the part of its id before the colon
  *
- * @param {string} campaignId - e.g. `"applovin:5f8a66qb"`
- * @returns {string} e.g. `"applovin"`
+ * @param campaignId - e.g. `"applovin:5f8a66qb"`
+ * @returns e.g. `"applovin"`
  */
-function networkOf(campaignId) {
-  return campaignId.split(":")[0];
+function networkOf(campaignId: string): string {
+  return campaignId.split(":")[0] ?? campaignId;
 }
 
 /** Keeps the rows that pass the screen filters (install dates, network, country, campaign).
@@ -206,11 +191,11 @@ function filterRows(rows, { from, to, networks, countries, campaignIds } = {}) {
 
 /** Whether a campaign name contains the search query, ignoring case and spaces around the query.
  *
- * @param {string} name - Campaign name, e.g. `"DE_Puzzle_Android"`
- * @param {string} query - Search text as typed, e.g. `"  puzzle "`
- * @returns {boolean} true for an empty query
+ * @param name - Campaign name, e.g. `"DE_Puzzle_Android"`
+ * @param query - Search text as typed, e.g. `"  puzzle "`
+ * @returns true for an empty query
  */
-function matchesName(name, query) {
+function matchesName(name: string, query: string): boolean {
   return name.toLowerCase().includes(query.trim().toLowerCase());
 }
 
@@ -221,7 +206,7 @@ function matchesName(name, query) {
  * @param {string | Temporal.PlainDate | Object<string, string>} asOf
  * @returns {string | Temporal.PlainDate | null}
  */
-function asOfForRow(row, asOf) {
+function asOfForRow(row: DailyRow, asOf) {
   if (typeof asOf === "string" || asOf instanceof Temporal.PlainDate) {
     return asOf;
   }
@@ -278,92 +263,86 @@ function aggregate(rows, n, asOf) {
 
 /** Cost per install. Returns null when `installs` is 0, null or undefined.
  *
- * @param {number} spend - Total spend for the group
- * @param {number | null} installs - Total installs for the group
- * @returns {number | null}
+ * @param spend - Total spend for the group
+ * @param installs - Total installs for the group
  */
-function cpi(spend, installs) {
+function cpi(spend: NumberNull, installs: NumberNull): NumberNull {
   return safeDivide(spend, installs);
 }
 
 /** Cost per mille (1000 impressions). Returns null when `impressions` is 0, null or undefined.
  *
- * @param {number} spend - Total spend for the group
- * @param {number | null} impressions - Total impressions for the group
- * @returns {number | null}
+ * @param spend - Total spend for the group
+ * @param impressions - Total impressions for the group
  */
-function cpm(spend, impressions) {
+function cpm(spend: NumberNull, impressions: NumberNull): NumberNull {
   const perImpression = safeDivide(spend, impressions);
   return perImpression === null ? null : perImpression * 1000;
 }
 
 /** Installs per mille (1000 impressions). Returns null when `impressions` is 0, null or undefined.
  *
- * @param {number} installs - Total installs for the group
- * @param {number | null} impressions - Total impressions for the group
- * @returns {number | null}
+ * @param installs - Total installs for the group
+ * @param impressions - Total impressions for the group
  */
-function ipm(installs, impressions) {
+function ipm(installs: NumberNull, impressions: NumberNull): NumberNull {
   const perImpression = safeDivide(installs, impressions);
   return perImpression === null ? null : perImpression * 1000;
 }
 
 /** Retention rate on day n: `retainedDn / installs`. Returns null when `installs` is 0, null or undefined.
  *
- * @param {number | null} retained - Total users active on day n, mature rows only
- * @param {number | null} installs - Total installs of the same rows
- * @returns {number | null} Share from 0 to 1, e.g. 0.3 for 30%
+ * @param retained - Total users active on day n, mature rows only
+ * @param installs - Total installs of the same rows
+ * @returns Share from 0 to 1, e.g. 0.3 for 30%
  */
-function retentionRate(retained, installs) {
+function retentionRate(retained: NumberNull, installs: NumberNull): NumberNull {
   return safeDivide(retained, installs);
 }
 
 /** Payer rate by day n: `payersDn / installs`. Returns null when `installs` is 0, null or undefined.
  *
- * @param {number | null} payers - Total payers in days 0…n, mature rows only
- * @param {number | null} installs - Total installs of the same rows
- * @returns {number | null} Share from 0 to 1
+ * @param payers - Total payers in days 0…n, mature rows only
+ * @param installs - Total installs of the same rows
+ * @returns Share from 0 to 1
  */
-function payerRate(payers, installs) {
+function payerRate(payers: NumberNull, installs: NumberNull): NumberNull {
   return safeDivide(payers, installs);
 }
 
 /** Cost per paying user by day n: `spend / payersDn`. Returns null when `payers` is 0, null or undefined.
  *
- * @param {number | null} spend - Total spend of the rows that have payers
- * @param {number | null} payers - Total payers by day n
- * @returns {number | null}
+ * @param spend - Total spend of the rows that have payers
+ * @param payers - Total payers by day n
  */
-function cppu(spend, payers) {
+function cppu(spend: NumberNull, payers: NumberNull): NumberNull {
   return safeDivide(spend, payers);
 }
 
 /** Revenue by day n (additive, so no division). Turns undefined into null so every metric has the same "no data" value (ADR-006).
  *
- * @param {number | null | undefined} total - Σ revenueD over mature rows
- * @returns {number | null}
+ * @param total - Σ revenueD over mature rows
  */
-function revenue(total) {
+function revenue(total: NumberNull | undefined): NumberNull {
   return total ?? null;
 }
 
 /** Return on ad spend by day n: `revenueDn / spend`. Returns null when `spend` is 0, null or undefined.
  *
- * @param {number | null} revenueTotal - Σ revenueD over mature rows
- * @param {number | null} spend - Spend of the same rows (see ADR-003)
- * @returns {number | null} Ratio, e.g. 0.2167 for 21.67%
+ * @param revenueTotal - Σ revenueD over mature rows
+ * @param spend - Spend of the same rows (see ADR-003)
+ * @returns Ratio, e.g. 0.2167 for 21.67%
  */
-function roas(revenueTotal, spend) {
+function roas(revenueTotal: NumberNull, spend: NumberNull): NumberNull {
   return safeDivide(revenueTotal, spend);
 }
 
 /** Average revenue per user by day n: `revenueDn / installs`. Returns null when `installs` is 0, null or undefined.
  *
- * @param {number | null} revenueTotal - Σ revenueD over mature rows
- * @param {number | null} installs - Installs of the same rows
- * @returns {number | null}
+ * @param revenueTotal - Σ revenueD over mature rows
+ * @param installs - Installs of the same rows
  */
-function arpu(revenueTotal, installs) {
+function arpu(revenueTotal: NumberNull, installs: NumberNull): NumberNull {
   return safeDivide(revenueTotal, installs);
 }
 

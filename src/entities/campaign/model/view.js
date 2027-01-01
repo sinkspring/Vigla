@@ -1,5 +1,5 @@
 import { earliestDate, lastDate, networksIn } from "./dataset.js";
-import { matchesName, networkOf } from "./metrics.js";
+import { matchesName, networkOf } from "./metrics.ts";
 import { visibleColumns } from "./table.js";
 
 const defaultView = {

@@ -1,4 +1,4 @@
-import * as metrics from "./metrics.js";
+import * as metrics from "./metrics.ts";
 import * as sorting from "../../../shared/lib/sorting.ts";
 import * as format from "./format.ts";
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { fixture, asOf, campaigns } from "./fixture.js";
-import { networkOf } from "./metrics.js";
+import { networkOf } from "./metrics.ts";
 import { buildTable } from "./table.js";
 
 describe("buildTable", () => {

@@ -1,4 +1,4 @@
-import { networkOf } from "./metrics.js";
+import { networkOf } from "./metrics.ts";
 
 /** The networks present in these rows, sorted by name.
  *
